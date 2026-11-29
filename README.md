@@ -6,7 +6,6 @@ A compact, statically typed language that compiles to native binaries.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
-export PATH="$HOME/.terse/bin:$PATH"
 ```
 
 Places the host compiler in `$HOME/.terse/compiler`, libs in `$HOME/.terse/lib`, and `tc|tersec` in `$HOME/.terse/bin`.
@@ -96,7 +95,7 @@ benchmark/    HTTP concurrency notes
 
 ## Language (see SPEC)
 
-Details live in **[SPEC.md](./SPEC.md)** and **[BNF.md](./BNF.md)**. Topics covered there:
+Details are in **[SPEC.md](./SPEC.md)** and **[BNF.md](./BNF.md)**. Topics covered there:
 
 - Keywords
 - Types and primitives (`long`, `int`, `str`, lists, maps, …)
@@ -111,16 +110,13 @@ Details live in **[SPEC.md](./SPEC.md)** and **[BNF.md](./BNF.md)**. Topics cove
 
 ## Tooling
 
-- tersec | te -c
-  - build 
-- terser | te -r | te
-  - run
-  - test
-- te [-r|-c|t] app
+```
+te [-b|-r|t] {app} -h
+```
 
 ## Roadmap
 
-**[roadmap.md](./roadmap.md)** 
+**[Roadmap.md](./roadmap.md)** 
 
 ## License
 

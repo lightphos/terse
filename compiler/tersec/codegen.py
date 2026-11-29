@@ -838,7 +838,7 @@ class CodeGen:
                     elif t == 'bool':
                         parts.append(f'str_from_bool({code})')
                     elif t in ('flt', 'float', 'dbl', 'double'):
-                        parts.append(f'str_from_i64((int64_t)({code}))')  # coarse; prefer i64 path
+                        parts.append(f'str_from_double((double)({code}))')
                     else:
                         parts.append(f'str_from_i64((int64_t)({code}))')
                 expr = parts[0]

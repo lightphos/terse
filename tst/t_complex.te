@@ -1,0 +1,35 @@
+use std.tst
+use calc.complex
+
+fn t_complex_add() {
+  val x = Complex { r: 2.0, i: 1.0 }
+  val y = Complex { r: 1.0, i: 2.0 }
+  val z = complex.add(x, y)
+  tst.eq(z.r == 3.0 && z.i == 3.0, true)
+}
+
+fn t_complex_sub() {
+  val x = Complex { r: 2.0, i: 1.0 }
+  val y = Complex { r: 1.0, i: 2.0 }
+  val z = complex.sub(x, y)
+  tst.eq(z.r == 1.0 && z.i == -1.0, true)
+}
+
+fn t_complex_mul() {
+  val x = Complex { r: 2.0, i: 1.0 }
+  val y = Complex { r: 1.0, i: 2.0 }
+  val z = complex.mul(x, y)
+  tst.eq(z.r == 0.0 && z.i == 5.0, true)
+}
+
+fn t_complex_div() {
+  val x = Complex { r: 2.0, i: 1.0 }
+  val y = Complex { r: 1.0, i: 2.0 }
+  val z = complex.div(x, y)
+  tst.eq(z.r == 0.8 && z.i == -0.6, true)
+}
+
+fn t_complex_abs() {
+  val x = Complex { r: 3.0, i: 4.0 }
+  tst.eq(complex.abs(x) == 5.0, true)
+}

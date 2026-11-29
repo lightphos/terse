@@ -1,0 +1,40 @@
+
+pub Complex { r: dbl, i: dbl }
+
+fn Complex.str() -> str {
+    fmt(self.r) + "r + " + fmt(self.i) + "i"
+}
+
+pub fn add(x: Complex, y: Complex) -> Complex {
+    ret Complex {r: x.r + y.r, i: x.i + y.i}
+}
+
+pub fn sub(x: Complex, y: Complex) -> Complex {
+    ret Complex {r: x.r - y.r, i: x.i - y.i}
+}
+
+pub fn mul(x: Complex, y: Complex) -> Complex {
+    ret Complex {
+        r: x.r * y.r - x.i * y.i,
+        i: x.r * y.i + x.i * y.r
+    }
+}
+
+pub fn div(x: Complex, y: Complex) -> Complex {
+    val denominator: dbl = y.r * y.r + y.i * y.i
+    ret Complex {
+        r: (x.r * y.r + x.i * y.i) / denominator,
+        i: (x.i * y.r - x.r * y.i) / denominator
+    }
+}
+
+pub fn abs(x: Complex) -> dbl {
+    val value: dbl = x.r * x.r + x.i * x.i
+    var guess: dbl = 1.0
+    var n = 0
+    lp n < 20 {
+        guess = (guess + value / guess) / 2.0
+        n = n + 1
+    }
+    ret guess
+}

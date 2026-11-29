@@ -1,0 +1,13 @@
+use calc.complex
+
+
+go {
+    val x = Complex { r: 2.0, i: 1.0 }
+    val y = Complex { r: 1.0, i: 2.0 }
+    pr("add " + complex.add(x, y).str())
+    pr("sub " + complex.sub(x, y).str())
+    pr("mul " + complex.mul(x, y).str())
+    pr("div " + complex.div(x, y).str())
+    val z = Complex { r: 3.0, i: 4.0 }
+    pr("abs " + fmt(complex.abs(z)))
+}

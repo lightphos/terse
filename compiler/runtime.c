@@ -1209,6 +1209,11 @@ static char* str_from_i64(int64_t x) {
   snprintf(b, 32, "%lld", (long long)x);
   return b;
 }
+static char* str_from_double(double x) {
+  char* b = (char*)arena_alloc(64);
+  snprintf(b, 64, "%.15g", x);
+  return b;
+}
 static char* str_from_bool(bool v) {
   const char* s = v ? "true" : "false";
   size_t n = strlen(s);
