@@ -3,6 +3,14 @@ use std.prc
 use std.str
 use std.io
 
+fn shell_command(cmd: str) -> str {
+    var command = cmd
+    if env("OS") == "Windows_NT" {
+        command = "bash -lc \"" + cmd + "\""
+    }
+    command
+}
+
 fn build(code: str) {
     if code == "" {
         pr("no code to build")
@@ -11,7 +19,7 @@ fn build(code: str) {
 
     val cd = str.trim(code)
     pr("building " + cd + "...")
-    val r = prc.exec( "$HOME/.terse/bin/tersec build "+ cd +".te")
+    val r = prc.exec(shell_command("$HOME/.terse/bin/tersec build " + cd + ".te"))
     pr(r)
     var codep = str.split(cd, "/")
     val codeplen = len(codep)
@@ -19,7 +27,7 @@ fn build(code: str) {
         codep = str.split(cd, "\\")
     }
     val cdd = codep[codeplen - 1]
-    val lr = prc.exec("ls -l $HOME/.terse/out/"+cdd+"*")
+    val lr = prc.exec(shell_command("ls -l $HOME/.terse/out/" + cdd + "*"))
     pr(lr)
 }
 
@@ -32,7 +40,7 @@ fn run(code: str) {
     if (!str.has(cd, ".te")) {
         cd += ".te"
     }
-    val r = prc.exec("$HOME/.terse/bin/tersec run " + cd)
+    val r = prc.exec(shell_command("$HOME/.terse/bin/tersec run " + cd))
     npr(r)
 }
 
