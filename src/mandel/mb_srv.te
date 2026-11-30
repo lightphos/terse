@@ -1,0 +1,61 @@
+// Build: python3 compiler/tersec.py build src/mandel/mb_srv.te -o out/mb_srv -f
+// Run from the repository root; pass an optional port, then open localhost.
+use cnx.http.*
+use calc.complex.*
+use mb
+use std.str
+use std.io
+
+fix resolution: long = 800
+fix image_width: long = resolution
+fix image_height: long = resolution * 5 / 7
+fix MAX_ITER: long = 240
+
+fn query_long(query: str, key: str, fallback: long) -> long {
+  val pairs = str.split(query, "&")
+  var i = 0
+  lp i < len(pairs) {
+    val pair = str.split(pairs[i], "=")
+    if len(pair) > 1 && pair[0] == key {
+      ret parse(pair[1])
+    }
+    i += 1
+  }
+  ret fallback
+}
+
+fn plot(r: Req) -> Rsp {
+  var center_x = query_long(r.query, "cx", -750000)
+  var center_y = query_long(r.query, "cy", 0)
+  var zoom = query_long(r.query, "z", 1)
+  if center_x < -4000000 { center_x = -4000000 }
+  if center_x > 4000000 { center_x = 4000000 }
+  if center_y < -4000000 { center_y = -4000000 }
+  if center_y > 4000000 { center_y = 4000000 }
+  if zoom < 1 { zoom = 1 }
+  if zoom > 10000000 { zoom = 10000000 }
+  var max_iter = 72
+  var scale = zoom
+  lp scale > 1 {
+    scale /= 2
+    max_iter += 8
+  }
+  if max_iter > MAX_ITER { max_iter = MAX_ITER }
+  ret success(mb.svg(image_width, image_height, max_iter, center_x, center_y, zoom), "image/svg+xml; charset=utf-8")
+}
+
+fn handle(r: Req) -> Rsp {
+  if r.get() {
+    "/" => ret success(io.in("src/mandel/mb.html"), "text/html; charset=utf-8")
+    "/api/mandelbrot.svg" => ret plot(r)
+  }
+  ret fail(Status.not_found, "not found\n", TXT_PLAIN)
+}
+
+go {
+  var port = 8767
+  if arg(1) != "" { port = parse(arg(1)) }
+  pr(fmt("Mandelbrot server on :", port, " (GET / and /api/mandelbrot.svg)"))
+  srv(port, handle)
+}
+

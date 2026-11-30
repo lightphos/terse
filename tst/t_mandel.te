@@ -1,0 +1,15 @@
+use std.tst
+use calc.complex.*
+use mandel.mb
+
+fn t_mandel_inside_origin() {
+  tst.eq(mb.mandel(0.0, 0.0, 72), 72)
+}
+
+fn t_mandel_escapes() {
+  tst.eq(mb.mandel(2.0, 0.0, 72), 2)
+}
+
+fn t_mandel_zero_limit() {
+  tst.eq(mb.mandel(0.0, 0.0, 0), 0)
+}

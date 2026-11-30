@@ -33,3 +33,8 @@ fn t_complex_abs() {
   val x = Complex { r: 3.0, i: 4.0 }
   tst.eq(complex.abs(x) == 5.0, true)
 }
+
+fn t_complex_abs_sq() {
+  val x = Complex { r: 3.0, i: 4.0 }
+  tst.eq(complex.abs_sq(x) == 25.0, true)
+}

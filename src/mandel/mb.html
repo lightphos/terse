@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mandelbrot set</title>
+  <style>
+    body {
+      margin: 0;
+      background: #101522;
+      color: #e8edf5;
+      font: 16px system-ui, sans-serif;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+
+    h1 { margin-bottom: 8px; }
+    p { color: #aab7ca; }
+
+    img {
+      display: block;
+      width: min(100%, 840px);
+      height: auto;
+      image-rendering: pixelated;
+      border: 1px solid #344057;
+      border-radius: 8px;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .dragging { cursor: grabbing; }
+
+    .tools {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin: 14px 0;
+      color: #aab7ca;
+    }
+
+    button {
+      background: #263b73;
+      color: white;
+      border: 0;
+      border-radius: 5px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    .key {
+      height: 12px;
+      width: min(100%, 840px);
+      background: linear-gradient(90deg, #263b73, #2867a5, #269b9b, #52b788, #d6d85b, #f4a340, #e45b52, #a84d9b);
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mandelbrot set</h1>
+    <p>Scroll to zoom at the pointer; drag to pan; click to zoom into a point.</p>
+    <div class="tools">
+      <button id="reset">Reset view</button>
+      <span id="readout"></span>
+    </div>
+    <img id="plot" alt="Mandelbrot set rendered in colour">
+    <div class="key" aria-label="colour palette"></div>
+  </main>
+  <script>
+    const plot = document.getElementById('plot');
+    const readout = document.getElementById('readout');
+    let cx = -0.75;
+    let cy = 0;
+    let zoom = 1;
+    let drag = null;
+
+    function render() {
+      plot.src = '/api/mandelbrot.svg?cx=' + Math.round(cx * 1e6)
+        + '&cy=' + Math.round(cy * 1e6) + '&z=' + zoom;
+      readout.textContent = 'zoom ' + zoom + 'x | center '
+        + cx.toFixed(5) + ', ' + cy.toFixed(5);
+    }
+
+    function point(event, rect) {
+      return [
+        (event.clientX - rect.left) / rect.width,
+        (event.clientY - rect.top) / rect.height
+      ];
+    }
+
+    plot.addEventListener('wheel', event => {
+      event.preventDefault();
+      const rect = plot.getBoundingClientRect();
+      const p = point(event, rect);
+      const factor = event.deltaY < 0 ? 1.5 : 1 / 1.5;
+      const next = Math.max(1, Math.min(10000000, Math.round(zoom * factor)));
+      const anchorX = cx + (p[0] - 0.5) * 3.5 / zoom;
+      const anchorY = cy + (p[1] - 0.5) * 2.5 / zoom;
+      cx = anchorX - (p[0] - 0.5) * 3.5 / next;
+      cy = anchorY - (p[1] - 0.5) * 2.5 / next;
+      zoom = next;
+      render();
+    }, { passive: false });
+
+    plot.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      drag = {
+        x: event.clientX,
+        y: event.clientY,
+        cx,
+        cy,
+        zoom,
+        rect: plot.getBoundingClientRect()
+      };
+      plot.setPointerCapture(event.pointerId);
+      plot.classList.add('dragging');
+    });
+
+    plot.addEventListener('pointerup', event => {
+      if (!drag) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) {
+        cx = drag.cx - dx / drag.rect.width * 3.5 / drag.zoom;
+        cy = drag.cy - dy / drag.rect.height * 2.5 / drag.zoom;
+      } else {
+        const p = point(event, drag.rect);
+        cx = drag.cx + (p[0] - 0.5) * 3.5 / drag.zoom;
+        cy = drag.cy + (p[1] - 0.5) * 2.5 / drag.zoom;
+        zoom = Math.min(10000000, zoom * 2);
+      }
+      drag = null;
+      plot.classList.remove('dragging');
+      render();
+    });
+
+    plot.addEventListener('pointercancel', () => {
+      drag = null;
+      plot.classList.remove('dragging');
+    });
+
+    document.getElementById('reset').addEventListener('click', () => {
+      cx = -0.75;
+      cy = 0;
+      zoom = 1;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

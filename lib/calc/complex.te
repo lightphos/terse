@@ -28,8 +28,12 @@ pub fn div(x: Complex, y: Complex) -> Complex {
     }
 }
 
+pub fn sqr(x: Complex) -> dbl {
+    ret x.r * x.r + x.i * x.i
+}
+
 pub fn abs(x: Complex) -> dbl {
-    val value: dbl = x.r * x.r + x.i * x.i
+    val value: dbl = sqr(x)
     var guess: dbl = 1.0
     var n = 0
     lp n < 20 {

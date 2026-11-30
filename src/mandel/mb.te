@@ -1,0 +1,60 @@
+// Mandelbrot set
+use calc.complex
+
+fn mandel_iter(c: Complex, z: Complex, count: long, maxIter: long) -> long {
+    if count >= maxIter || complex.sqr(z) > 4.0 {
+        ret count
+    }
+    val next = complex.add(complex.mul(z, z), c)
+    ret mandel_iter(c, next, count + 1, maxIter)
+}
+
+pub fn mandel(cx: dbl, cy: dbl, maxIter: long) -> long {
+    val c = Complex { r: cx, i: cy }
+    val z = Complex { r: 0.0, i: 0.0 }
+    ret mandel_iter(c, z, 0, maxIter)
+}
+
+pub fn color(count: long, max_iter: long) -> str {
+    if count >= max_iter { ret "#090b16" }
+    if count % 8 == 0 { ret "#263b73" }
+    if count % 8 == 1 { ret "#2867a5" }
+    if count % 8 == 2 { ret "#269b9b" }
+    if count % 8 == 3 { ret "#52b788" }
+    if count % 8 == 4 { ret "#d6d85b" }
+    if count % 8 == 5 { ret "#f4a340" }
+    if count % 8 == 6 { ret "#e45b52" }
+    ret "#a84d9b"
+}
+
+pub fn pixel_color(
+    x: long, y: long, width: long, height: long, max_iter: long,
+    center_x: long, center_y: long, zoom: long
+) -> str {
+    val cx: dbl = center_x / 1000000.0 + (x * 3.5 / width - 1.75) / zoom
+    val cy: dbl = center_y / 1000000.0 + (y * 2.5 / height - 1.25) / zoom
+    ret color(mandel(cx, cy, max_iter), max_iter)
+}
+
+pub fn svg(
+    width: long, height: long, max_iter: long,
+    center_x: long, center_y: long, zoom: long
+) -> str {
+    var parts: [str] = []
+    parts = push(parts, fmt(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='", width,
+        "' height='", height, "' viewBox='0 0 ", width, " ", height,
+        "' shape-rendering='crispEdges' style='background:#090b16'>"
+    ))
+    lp y = 0; y < height; y += 1 {
+        lp x = 0; x < width; x += 1 {
+            parts = push(parts, fmt(
+                "<rect x='", x, "' y='", y, "' width='1' height='1' fill='",
+                pixel_color(x, y, width, height, max_iter, center_x, center_y, zoom), "'/>"
+            ))
+        }
+    }
+    parts = push(parts, "</svg>")
+    ret join(parts, "")
+}
+
