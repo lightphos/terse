@@ -8,7 +8,7 @@ A compact, statically typed language that compiles to native binaries.
 curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
 ```
 
-Places the host compiler in `$HOME/.terse/compiler`, libs in `$HOME/.terse/lib`, and `tc|tersec` in `$HOME/.terse/bin`.
+Places the host compiler in `$HOME/.terse/compiler`, libs in `$HOME/.terse/lib`, and `te` in `$HOME/.terse/bin`. The installer adds that directory to the bash/zsh profile or Windows user PATH.
 
 Currently requires python and C compiler, see below.
 

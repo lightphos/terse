@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Terse host compiler to ~/.terse/compiler and put `tc` on PATH via ~/.terse/bin.
+# Install Terse tools to ~/.terse and put them on PATH via ~/.terse/bin.
 #
 #   curl -fsSL https://raw.githubusercontent.com/<org>/terse/main/install.sh | sh
 #
@@ -126,14 +126,71 @@ chmod +x "${BIN_DIR}/tc"
 cp "${BIN_DIR}/tc" "${BIN_DIR}/tersec"
 chmod +x "${BIN_DIR}/tersec"
 
+# Install the native `te` launcher.
+if [ ! -f "${SRC}/lib/tooling/te" ]; then
+  echo "error: lib/tooling/te not found under ${SRC}" >&2
+  exit 1
+fi
+cp "${SRC}/lib/tooling/te" "${BIN_DIR}/te"
+chmod +x "${BIN_DIR}/te"
+
+_add_path_to_profile() {
+  _profile=$1
+  if [ -f "${_profile}" ] && grep -Fq "${BIN_DIR}" "${_profile}"; then
+    echo "PATH already configured in ${_profile}"
+    return
+  fi
+  printf '\n# Terse\nexport PATH="%s:$PATH"\n' "${BIN_DIR}" >> "${_profile}"
+  echo "Added ${BIN_DIR} to PATH in ${_profile}"
+}
+
+_configure_path() {
+  case "$(uname -s 2>/dev/null || echo unknown)" in
+    MINGW*|MSYS*|CYGWIN*)
+      if command -v powershell.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
+        _windows_bin=$(cygpath -w "${BIN_DIR}")
+        if TERSE_BIN_DIR="${_windows_bin}" powershell.exe -NoProfile -NonInteractive -Command '
+          $bin = $env:TERSE_BIN_DIR.TrimEnd("\")
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          $entries = @($userPath -split ";" | Where-Object { $_ -and $_.TrimEnd("\") -ine $bin })
+          [Environment]::SetEnvironmentVariable("Path", (@($bin) + $entries -join ";"), "User")
+        '; then
+          echo "Added ${_windows_bin} to the Windows user PATH"
+        else
+          echo "warning: could not update the Windows user PATH; add ${_windows_bin} manually" >&2
+        fi
+      else
+        echo "warning: PowerShell or cygpath not found; add ${BIN_DIR} to the Windows user PATH manually" >&2
+      fi
+      ;;
+    *)
+      case "${SHELL##*/}" in
+        bash)
+          _add_path_to_profile "${HOME}/.bashrc"
+          _add_path_to_profile "${HOME}/.bash_profile"
+          ;;
+        zsh)
+          if [ -f "${HOME}/.bashrc" ]; then
+            _add_path_to_profile "${HOME}/.bashrc"
+          fi
+          _add_path_to_profile "${HOME}/.zshrc"
+          ;;
+        *)
+          _add_path_to_profile "${HOME}/.profile"
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_configure_path
+
 echo ""
 echo "Installed:"
 echo "  compiler  ${COMPILER_DIR}"
 echo "  libs      ${LIB_DIR}"
-echo "  command   ${BIN_DIR}/tc"
+echo "  commands  ${BIN_DIR}/tc, ${BIN_DIR}/tersec, ${BIN_DIR}/te"
 echo ""
-echo "Add to your shell profile:"
-echo "  export PATH=\"${BIN_DIR}:\$PATH\""
 echo "  export TERSE_HOME=\"${TERSE_HOME}\""
 echo ""
 echo "Then:"
@@ -150,5 +207,5 @@ fi
 # If PATH already contains bin, note it
 case ":${PATH}:" in
   *":${BIN_DIR}:"*) echo "PATH already includes ${BIN_DIR}";;
-  *) echo "Note: ${BIN_DIR} is not on your PATH yet.";;
+  *) echo "Open a new shell to use commands from ${BIN_DIR}.";;
 esac
