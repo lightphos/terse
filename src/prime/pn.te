@@ -1,0 +1,33 @@
+
+use std.str
+
+fn isPrime(n: long) -> bool {
+    if n < 2 { ret false }
+    if n == 2 { ret true }
+    if n % 2 == 0 { ret false }
+
+    lp divisor=3; divisor <= n / divisor; divisor += 2  {
+        if n % divisor == 0 { ret false }
+    }
+    ret true
+}
+
+fn findPrimes(max: long) {
+    var ps = 0
+    lp candidate = 2; candidate <= max; candidate += 1 {
+        if isPrime(candidate) {
+            npr(candidate + " ")
+            ps += 1
+            if ps % 24 == 0 { pr("") }
+        }
+    }
+    if ps % 24 != 0 { pr("") }
+}
+
+go {
+    if arg(1) == "" {
+        pr("usage: pn <max>")
+    } else {
+        findPrimes(str.parse(arg(1)))
+    }
+}
