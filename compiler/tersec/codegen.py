@@ -1492,8 +1492,17 @@ class CodeGen:
                 if isinstance(arm.pattern, BindPattern) and arm.pattern.name not in bind_names:
                     bind_names.append(arm.pattern.name)
             probe_env = self.env.copy()
+            tuple_items = st[7:].split('__') if st.startswith('tuple__') else []
+            for i, arm in enumerate(e.arms):
+                if isinstance(arm.pattern, TuplePattern):
+                    for j, sub in enumerate(arm.pattern.items):
+                        if isinstance(sub, BindPattern):
+                            probe_env[sub.name] = tuple_items[j] if j < len(tuple_items) else 'long'
+                elif isinstance(arm.pattern, BindPattern):
+                    probe_env[arm.pattern.name] = st
             for bn in bind_names:
-                probe_env[bn] = st
+                if bn not in probe_env:
+                    probe_env[bn] = st
             old_env = self.env
             self.env = probe_env
             _, ret_t = self.gen_expr(e.arms[0].value)
@@ -1554,6 +1563,19 @@ class CodeGen:
                         conds.append("0")
                 elif isinstance(arm.pattern, BindPattern):
                     pass
+                elif isinstance(arm.pattern, TuplePattern):
+                    tuple_items = st[7:].split('__') if st.startswith('tuple__') else []
+                    for i, sub in enumerate(arm.pattern.items):
+                        if isinstance(sub, LiteralPattern):
+                            lit, lt = self.gen_expr(sub.value)
+                            ft = tuple_items[i] if i < len(tuple_items) else lt
+                            if ft == 'str' or lt == 'str' or isinstance(sub.value, StrLit):
+                                conds.append(
+                                    f"(strcmp(({tmp}.v{i}) ? ({tmp}.v{i}) : \"\", "
+                                    f"({lit}) ? ({lit}) : \"\") == 0)"
+                                )
+                            else:
+                                conds.append(f"({tmp}.v{i} == {lit})")
                 else:
                     conds.append("1")
                 if arm.guard is not None:
@@ -1571,6 +1593,15 @@ class CodeGen:
                                 bind_stmts.append(
                                     f"{self.c_type(ft)} {sub.name} = {tmp}.u.{arm.pattern.variant}.v{i};"
                                 )
+                if isinstance(arm.pattern, TuplePattern):
+                    tuple_items = st[7:].split('__') if st.startswith('tuple__') else []
+                    for i, sub in enumerate(arm.pattern.items):
+                        if isinstance(sub, BindPattern):
+                            ft = tuple_items[i] if i < len(tuple_items) else 'long'
+                            self.env[sub.name] = ft
+                            bind_stmts.append(
+                                f"{self.c_type(ft)} {sub.name} = {tmp}.v{i};"
+                            )
                 val_c, _ = self.gen_expr(arm.value)
                 self.env = old_env
                 cond_str = " && ".join(conds) if conds else "1"

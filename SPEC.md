@@ -2,7 +2,7 @@
 
 **Terse** is a succinct, statically typed language that compiles to native binaries. It emphasizes compact syntax, modules, and a small standard surface for I/O and tests.
 
-This document is the **language contract** aligned with `TERSE_BNF.md` and the **Python reference compiler** (`tersec.py`). The native self-hosting compiler (`tc.te`) is an experimental subset and is **not** the conformance reference.
+This document is the **language contract** aligned with `BNF.md` and the **Python reference compiler** (`tersec.py`). The native self-hosting compiler (`tc.te`) is an experimental subset and is **not** the conformance reference.
 
 **Status labels:** **Implemented** (host), **Limited**, **Planned**.
 
@@ -90,7 +90,7 @@ Integer types mix freely; int↔float promotes toward float. `str` does not mix 
 | Enum | `en Option { Some(long), None }` | Implemented; payloads ok |
 | Trait | `tr Printable { fn str() -> str }` | Implemented (implicit satisfaction) |
 | Function | `fn(long) -> long` | Limited higher-order |
-| Tuple | `(long, str)` | Limited — tuple returns, literals, printing, and local destructuring are implemented; tuple patterns are not |
+| Tuple | `(long, str)` | Implemented for literals, tuple returns, printing, and local destructuring with `_` placeholders; tuple match patterns are supported, but nested tuple patterns are limited |
 
 Inference is local. Annotate non-`long` parameters/returns when needed.
 

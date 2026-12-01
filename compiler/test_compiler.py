@@ -238,6 +238,43 @@ class TestHigherOrder(unittest.TestCase):
         assert_result(self, src, "12")
 
 
+class TestTuples(unittest.TestCase):
+    def test_destructure_with_wildcard(self):
+        src = textwrap.dedent("""\
+            go {
+              val _, value = (7, "items")
+              pr(value)
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), "items")
+
+    def test_destructure_wrong_arity_rejected(self):
+        _, code, log = compile_src(
+            "go { val a, b, c = (1, 2); 0 }"
+        )
+        self.assertNotEqual(code, 0)
+        self.assertIn("tuple destructuring expects 3 value(s), got 2", log)
+
+    def test_destructure_requires_tuple(self):
+        _, code, log = compile_src(
+            'go { val a, b = "not a tuple"; 0 }'
+        )
+        self.assertNotEqual(code, 0)
+        self.assertIn("tuple destructuring requires a tuple value", log)
+
+    def test_tuple_match_pattern(self):
+        src = textwrap.dedent("""\
+            fn second(p: (long, str)) -> str =
+              if p {
+                (n, s) => s
+              }
+            go { pr(second((1, "ok"))) }
+        """)
+        assert_result(self, src, "ok")
+
+
 class TestRecords(unittest.TestCase):
     def test_rec(self):
         src = textwrap.dedent("""\

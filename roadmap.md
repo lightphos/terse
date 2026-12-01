@@ -20,7 +20,7 @@ The repo is at a meaningful working baseline: the host compiler is active, the u
 - `std.str`, `std.io`, `std.tst` (`eq` / `ne`)
 - Hard diagnostics: unknown name/function, type mismatch (abort before gcc)
 - Bootstrap path for `tc.te` (stage0 → stage1)
-- Docs: `SPEC.md`, `TERSE_BNF.md`, compiler tests in `compiler/test_compiler.py`
+- Docs: `SPEC.md`, `BNF.md`, compiler tests in `compiler/test_compiler.py`
 
 ### Review notes folded into the roadmap
 

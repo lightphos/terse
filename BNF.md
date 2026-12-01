@@ -219,6 +219,10 @@
 
 <binding>       ::= "val" IDENT [ ":" <type> ] "=" <expr>
                   | "var" IDENT [ ":" <type> ] "=" <expr>
+                  | ("val" | "var") <tuple-names> "=" <expr>
+
+<tuple-names>   ::= <tuple-name> "," <tuple-name> { "," <tuple-name> }
+<tuple-name>    ::= IDENT | "_"
 
 <assign-stmt>   ::= <postfix-expr> <assign-op> <expr>
 

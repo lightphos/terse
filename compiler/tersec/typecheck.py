@@ -893,8 +893,15 @@ class TypeChecker:
             return r
         if isinstance(e, TupleLetExpr):
             tuple_type = self.check(e.value)
-            item_types = tuple_type[7:].split('__') if tuple_type.startswith('tuple__') else []
-            if len(item_types) != len(e.names):
+            if tuple_type.startswith('tuple__'):
+                item_types = tuple_type[7:].split('__')
+            else:
+                item_types = []
+                self.errors.append(
+                    f"type error: tuple destructuring requires a tuple value, "
+                    f"got '{tuple_type}'"
+                )
+            if tuple_type.startswith('tuple__') and len(item_types) != len(e.names):
                 self.errors.append(
                     f"type error: tuple destructuring expects {len(e.names)} value(s), "
                     f"got {len(item_types)}"
@@ -957,7 +964,21 @@ class TypeChecker:
                     self.check_pattern(sub, ft)
             return
         if isinstance(pat, TuplePattern):
-            for p in pat.items: self.check_pattern(p, 'long')
+            if subj_type.startswith('tuple__'):
+                item_types = subj_type[7:].split('__')
+                if len(pat.items) != len(item_types):
+                    self.errors.append(
+                        f"type error: tuple pattern expects {len(pat.items)} value(s), "
+                        f"got {len(item_types)}"
+                    )
+                for i, subpat in enumerate(pat.items):
+                    sub_type = item_types[i] if i < len(item_types) else 'long'
+                    self.check_pattern(subpat, sub_type)
+            else:
+                self.errors.append(
+                    f"type error: tuple pattern requires a tuple subject, "
+                    f"got '{subj_type}'"
+                )
             return
         if isinstance(pat, ListPattern):
             for p in pat.items: self.check_pattern(p, 'long')

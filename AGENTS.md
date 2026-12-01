@@ -64,7 +64,7 @@ make tst
 - `make tst` runs every `tst/t_*.te` program and expects the output binary in the generated `out/` directory.
 - `go { ... }` is the executable entrypoint for a Terse program; `fn main` is not used.
 - Generated artifacts land in `out/` and can be cleaned with `make clean`.
-- The project documentation for the language itself lives in [SPEC.md](./SPEC.md) and [TERSE_BNF.md](./TERSE_BNF.md); keep README brief and user-focused.
+- The project documentation for the language itself lives in [SPEC.md](./SPEC.md) and [BNF.md](./BNF.md); keep README brief and user-focused.
 
 ## Reference-code workflow
 Before modifying language semantics or compiler behavior, inspect local reference material and prior art in the XERJ indexes if available:

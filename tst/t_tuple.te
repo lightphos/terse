@@ -12,6 +12,18 @@ fn labeled() -> (str, long) {
     ret ("answer", 42)
 }
 
+fn tuple_match(p: (str, long)) -> long =
+    if p {
+        ("answer", n) => n
+        _ => 0
+    }
+
+fn tuple_match_fallback(p: (str, long)) -> long =
+    if p {
+        ("missing", n) => n
+        _ => -1
+    }
+
 fn t_tuple_return_and_destructure() {
     val a, b = pair()
     tst.eq(a, 1)
@@ -45,4 +57,16 @@ fn t_destruct_placeholder() {
     val s, _ = labeled()
     tst.eq(s, "answer")
 
+}
+
+fn t_tuple_match_binds_fields() {
+    tst.eq(tuple_match(labeled()), 42)
+}
+
+fn t_tuple_match_literal_arm() {
+    tst.eq(tuple_match(("answer", 9)), 9)
+}
+
+fn t_tuple_match_fallback() {
+    tst.eq(tuple_match_fallback(labeled()), -1)
 }
