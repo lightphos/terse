@@ -180,6 +180,10 @@ class CodeGen:
         self.func_return_types = {}
         self.tuple_types = {}
         self.current_return_type = None
+        self.record_c_names = {}
+
+    def c_record_name(self, name):
+        return self.record_c_names.get(name, name)
 
     def emit(self, s=""):
         self.lines.append("  " * self.indent + s)
@@ -350,7 +354,8 @@ class CodeGen:
             else:
                 values.append(f'printf("%lld", (long long){value})')
         body = ', printf(", "), '.join(values)
-        return f'''static void print_{rec.name}({rec.name} row) {{
+        c_name = self.c_record_name(rec.name)
+        return f'''static void print_{rec.name}({c_name} row) {{
     _terse_did_print = 1;
     printf("{{"); {body}; printf("}}\\n");
 }}
@@ -377,6 +382,7 @@ class CodeGen:
             # surface long/int/chr → runtime List_i64 / List_i32 / List_i8
             rt = {'long': 'i64', 'int': 'i32', 'chr': 'i8', 'byte': 'u8',
                   'flt': 'f32', 'dbl': 'f64'}.get(inner, inner)
+            rt = self.c_record_name(rt)
             return f"List_{rt}"
         if t.startswith('map_'):
             # map_str_long → Map_str_i64
@@ -393,7 +399,7 @@ class CodeGen:
                 'list_long':'List_i64','list_int':'List_i32','list_chr':'List_i8',
                 'list_flt':'List_f32','list_dbl':'List_f64',
                 'map_str_long':'Map_str_i64','map_str_int':'Map_str_i64',
-                }.get(t, t)
+                }.get(t, self.c_record_name(t))
 
     def expr_type(self, e) -> str:
         if isinstance(e, StrLit):
@@ -535,7 +541,7 @@ class CodeGen:
                 expected_type = self.record_field_types.get(rec_name, {}).get(name)
                 v, _ = self.gen_expr(val, expected_type)
                 parts.append(f".{name} = {v}")
-            return f"(({rec_name}){{ {', '.join(parts)} }})", rec_name
+            return f"(({self.c_record_name(rec_name)}){{ {', '.join(parts)} }})", rec_name
         if isinstance(e, Var):
             if e.name in self.var_aliases:
                 al = self.var_aliases[e.name]
@@ -2328,6 +2334,11 @@ class CodeGen:
         self.emit()
 
     def generate(self, prog: Program, source_path: Optional[str] = None, as_lib: bool = False, skip_runtime: bool = False, need_tls: Optional[bool] = None) -> str:
+        self.record_c_names = {
+            rec.name: f"terse_rec_{rec.name}"
+            for rec in prog.recs
+            if not getattr(rec, 'type_params', None)
+        }
         self.generic_traits = {
             sig.name: sig for sig in prog.sigs if getattr(sig, 'type_params', None)
         }
@@ -2539,6 +2550,7 @@ class CodeGen:
         for iface_name, methods in interface_specs.items():
             for rec in concrete_recs:
                 struct_name = rec.name
+                c_struct_name = self.c_record_name(struct_name)
                 if not all(
                     (struct_name, method_name) in method_sigs
                     and method_sigs[(struct_name, method_name)] == (param_types, ret_type)
@@ -2555,7 +2567,7 @@ class CodeGen:
                     wrapper_name = f"{iface_name}_{struct_name}_{method_name}_adapter"
                     self.extra.append(
                         f"static {c_ret_type} {wrapper_name}(void* value) {{\n"
-                        f"  {struct_name}* self = ({struct_name}*)value;\n"
+                        f"  {c_struct_name}* self = ({c_struct_name}*)value;\n"
                         f"  return ({c_ret_type}){self.known.get(f'{struct_name}_{method_name}', '0')}(*self);\n"
                         f"}}\n"
                     )
@@ -2563,9 +2575,9 @@ class CodeGen:
                         f"  out.{method_name} = (void*(*)(void*)){wrapper_name};"
                     )
                 self.extra.append(
-                    f"static {iface_name} {helper_name}({struct_name}* value) {{\n"
+                    f"static {iface_name} {helper_name}({c_struct_name}* value) {{\n"
                     f"  {iface_name} out = {{0}};\n"
-                    f"  {struct_name}* stored = ({struct_name}*)arena_alloc(sizeof({struct_name}));\n"
+                    f"  {c_struct_name}* stored = ({c_struct_name}*)arena_alloc(sizeof({c_struct_name}));\n"
                     f"  *stored = *value;\n"
                     f"  out.value = (void*)stored;\n"
                     + "\n".join(assignments) + "\n"
@@ -2575,7 +2587,8 @@ class CodeGen:
         concrete_recs = [r for r in prog.recs if not getattr(r, 'type_params', None)]
         concrete_enums = [e for e in prog.enums if not getattr(e, 'type_params', None)]
         for rec in concrete_recs:
-            out.append(f"typedef struct {rec.name} {rec.name};")
+            c_name = self.c_record_name(rec.name)
+            out.append(f"typedef struct {c_name} {c_name};")
         for en in concrete_enums:
             has_data = any(len(v.fields) > 0 for v in en.variants)
             if not has_data:
@@ -2603,7 +2616,8 @@ class CodeGen:
                 out.append(f"}};")
                 out.append("")
         for rec in concrete_recs:
-            out.append(f"typedef struct {{ {rec.name} *d; int64_t n; int64_t cap; }} List_{rec.name};")
+            c_name = self.c_record_name(rec.name)
+            out.append(f"typedef struct {{ {c_name} *d; int64_t n; int64_t cap; }} List_{c_name};")
         if concrete_recs:
             out.append("")
         for rec in concrete_recs:
@@ -2611,7 +2625,8 @@ class CodeGen:
             for name, typ in rec.fields:
                 fields.append(f"  {self.c_type(self.type_name(typ))} {name};")
             if fields:
-                out.append(f"struct {rec.name} {{")
+                c_name = self.c_record_name(rec.name)
+                out.append(f"struct {c_name} {{")
                 out.extend(fields)
                 out.append("};")
                 out.append("")
