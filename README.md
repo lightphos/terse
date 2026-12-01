@@ -56,6 +56,7 @@ sudo apt
 sudo apt install python3
 sudo apt install gcc
 sudo apt install build-essential
+sudo apt install gcc-mingw-w64-x86-64
 ```
 On windows:
 
@@ -78,6 +79,21 @@ make tcc && make tcc1 && make bootstrap   # native frontend stages
 
 C Intermediate:
 python3 compiler/tersec.py build src/hi.te -o out/hi --keep-c
+
+Cross-compiling a Windows executable from Linux:
+
+```bash
+sudo apt install gcc-mingw-w64-x86-64
+python3 compiler/tersec.py build src/hi.te --target windows -o out/hi
+# Produces out/hi.exe
+```
+
+Override the cross-compiler with `MINGW_CC` or `CC`:
+
+```bash
+MINGW_CC=x86_64-w64-mingw32-gcc \
+python3 compiler/tersec.py build src/hi.te --target windows -o out/hi
+```
 ```
 
 ## Layout

@@ -676,14 +676,24 @@ def ensure_module_lib(module_file, use_path, verbose=False, force=False):
     return lib_obj_path(key) if os.path.isfile(lib_obj_path(key)) else None
 
 
-def _is_windows():
-    """True on native Windows, MinGW, MSYS, Git Bash Python."""
+def _is_windows_native():
     if sys.platform == "win32" or os.name == "nt":
         return True
     ms = os.environ.get("MSYSTEM", "")
     if ms.upper().startswith(("MINGW", "MSYS", "CLANG", "UCRT")):
         return True
     return False
+
+def _is_windows():
+    """True on native Windows or an explicitly selected Windows target."""
+    if os.environ.get("TERSE_TARGET", "").strip().lower() == "windows":
+        return True
+    return _is_windows_native()
+
+def _default_cc():
+    if os.environ.get("TERSE_TARGET", "").strip().lower() == "windows":
+        return os.environ.get("MINGW_CC", "x86_64-w64-mingw32-gcc")
+    return os.environ.get("CC") or ("gcc" if _is_windows() else "cc")
 
 def _windows_toolchain_bins():
     """Candidate MinGW/Git bin dirs so gcc and runtime DLLs resolve."""
@@ -783,6 +793,10 @@ def _openssl_probe():
     if _openssl_cache is not None:
         return _openssl_cache
     env = os.environ
+    cross_windows = env.get("TERSE_TARGET", "").strip().lower() == "windows" and not _is_windows_native()
+    if cross_windows and not env.get("OPENSSL_ROOT_DIR") and not env.get("MINGW_PREFIX"):
+        _openssl_cache = False
+        return False
     if env.get("TERSE_NO_TLS", "").strip().lower() in ("1", "true", "yes"):
         _openssl_cache = False
         return False
@@ -790,7 +804,7 @@ def _openssl_probe():
         _openssl_cache = False
         return False
 
-    cc = env.get("CC", "gcc" if _is_windows() else "cc")
+    cc = env.get("CC") or _default_cc()
     inc, lib = [], []
 
     # Explicit overrides
@@ -1017,7 +1031,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             c_file = os.path.join(module_lib_dir(key), "module.c")
             with open(c_file, "w", encoding="utf-8") as f:
                 f.write(c_code)
-            cc = os.environ.get("CC") or ("gcc" if _is_windows() else "cc")
+            cc = os.environ.get("CC") or _default_cc()
             r = subprocess.run(
                 [cc, "-O0", "-std=c11", "-c", c_file, "-o", out_obj,
                  "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-value"]
@@ -1057,7 +1071,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
         if verbose:
             print("----- C -----"); print(c_code[:1200]); print("-----")
 
-        cc = os.environ.get("CC") or ("gcc" if _is_windows() else "cc")
+        cc = os.environ.get("CC") or _default_cc()
         # Windows: `cc` often is a stub; MinGW builds need real gcc for -mconsole/-lpthread
         if _is_windows() and cc in ("cc", "clang", "clang++"):
             cc = "gcc"
@@ -1160,6 +1174,8 @@ def main():
                     help="print 'compile <file>' before building")
     ap.add_argument("--verbose", action="store_true",
                     help="extra debug (tokens, funcs, C snippet)")
+    ap.add_argument("--target", choices=["native", "windows"], default="native",
+                    help="build target (native or Windows MinGW cross-compile)")
     ap.add_argument("command", nargs="?", choices=["build", "run", "check", "lib"])
     ap.add_argument("source", nargs="?")
     ap.add_argument("-o", "--output", default=None)
@@ -1167,6 +1183,10 @@ def main():
     ap.add_argument("-f", "--force", action="store_true")
     ap.add_argument("--no-libs", action="store_true")
     args = ap.parse_args()
+    if args.target == "windows":
+        os.environ["TERSE_TARGET"] = "windows"
+    else:
+        os.environ.pop("TERSE_TARGET", None)
     if args.version:
         print(f"tersec {TERSE_VERSION}")
         sys.exit(0)
@@ -1199,6 +1219,12 @@ def main():
                              as_lib=False, link_libs=not args.no_libs, force=args.force)
         if code != 0:
             sys.exit(code)
+        if args.target == "windows" and not _is_windows_native():
+            out = os.path.abspath(os.path.expanduser(resolve_output_path(args.source, args.output)))
+            if not out.lower().endswith(".exe"):
+                out += ".exe"
+            print(f"cross-compiled Windows executable: {out}", file=sys.stderr)
+            sys.exit(0)
         base = os.path.abspath(os.path.expanduser(resolve_output_path(args.source, args.output)))
         candidates = [base]
         if not base.lower().endswith(".exe"):
