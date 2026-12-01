@@ -421,6 +421,12 @@ class CodeGen:
             if n == 'parse': return 'long'
         if isinstance(e, Var):
             return self.env.get(e.name, 'long')
+        if isinstance(e, Index):
+            coll_type = self.expr_type(e.coll)
+            if isinstance(coll_type, str) and coll_type.startswith('list_'):
+                return coll_type[5:]
+            if isinstance(coll_type, str) and coll_type.startswith('map_'):
+                return coll_type.split('_', 2)[2]
         if isinstance(e, Call) and isinstance(e.func, Member) and isinstance(e.func.obj, Var) and e.func.obj.name in self.enum_values:
             return e.func.obj.name
         if isinstance(e, Call) and isinstance(e.func, Var):
@@ -693,6 +699,7 @@ class CodeGen:
             if element_type and (
                 element_type in width_elems
                 or element_type in self.record_field_types
+                or element_type in self.interface_methods
                 or (expected_type and expected_type.startswith('list_'))
             ):
                 et = element_type
@@ -701,6 +708,13 @@ class CodeGen:
                 parts = [f"List_{self.rt_num(et)} {tmp} = list_new_{self.rt_num(et)}({n})"]
                 for i, item in enumerate(e.items):
                     value, value_type = self.gen_expr(item, et)
+                    if (
+                        et in self.interface_methods
+                        and value_type in self.record_field_types
+                    ):
+                        helper = self.interface_helpers.get((et, value_type))
+                        if helper:
+                            value = f"{helper}(&({value}))"
                     # narrow int literals into smaller widths
                     if et in ('int', 'i16', 'chr', 'u32', 'u16', 'char', 'dbl') and value_type == 'long':
                         value = f"({self.c_type(et)})({value})"
@@ -2510,6 +2524,7 @@ class CodeGen:
             out.append("typedef struct {")
             out.extend(fields)
             out.append(f"}} {iface_name};")
+            out.append(f"TERSE_DECL_LIST({iface_name}, {iface_name})")
             out.append("")
         self.interface_helpers = {}
         # Build adapters for every concrete record satisfying an interface.
@@ -2550,7 +2565,9 @@ class CodeGen:
                 self.extra.append(
                     f"static {iface_name} {helper_name}({struct_name}* value) {{\n"
                     f"  {iface_name} out = {{0}};\n"
-                    f"  out.value = (void*)value;\n"
+                    f"  {struct_name}* stored = ({struct_name}*)arena_alloc(sizeof({struct_name}));\n"
+                    f"  *stored = *value;\n"
+                    f"  out.value = (void*)stored;\n"
                     + "\n".join(assignments) + "\n"
                     f"  return out;\n"
                     f"}}\n"

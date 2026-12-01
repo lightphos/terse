@@ -27,3 +27,12 @@ fn t_origin() {
   tst.eq(p.x, 0)
   tst.eq(p.y, 0)
 }
+
+fn t_shape_trait_dispatch() {
+  val circle = Circle { radius: 2.0 }
+  val square = Square { side: 3.0 }
+  val shapes: [Shape] = [circle, square]
+  tst.eq(len(shapes), 2)
+  tst.eq(shapes[0].area() == 12.56636, true)
+  tst.eq(shapes[1].area() == 9.0, true)
+}

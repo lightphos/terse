@@ -20,6 +20,18 @@ tr Coordinate {
   fn cord() -> long
 }
 
+pub Circle { radius: dbl }
+pub Square { side: dbl }
+pub Rectangle { width: dbl, height: dbl }
+
+tr Shape {
+  fn area() -> dbl
+}
+
+fn Circle.area() -> dbl = 3.14159 * self.radius * self.radius
+fn Square.area() -> dbl = self.side * self.side
+fn Rectangle.area() -> dbl = self.width * self.height
+
 pub fn origin() -> Point {
   ret Point { x: 0, y: 0 }
 }
@@ -37,4 +49,12 @@ go {
     pr(" -> " + p.cord())
     val prr: Printable = p
     pr(prr.str())
- }
+
+    val circle = Circle { radius: 2.0 }
+    val square = Square { side: 4.0 }
+    val rectangle = Rectangle { width: 3.0, height: 5.0 }
+    val shapes: [Shape] = [circle, square, rectangle]
+    lp shape : shapes {
+        pr(fmt("Area: ", shape.area()))
+    }
+}

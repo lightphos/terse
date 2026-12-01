@@ -341,6 +341,19 @@ print(printable)
 ```
 
 Trait method calls dispatch through the generated adapter for the concrete record type.
+For non-generic traits, an explicitly typed list can contain values of different
+implementing record types:
+
+```terse
+val circle = Circle { radius: 2.0 }
+val square = Square { side: 3.0 }
+val shapes: [Shape] = [circle, square]
+pr(fmt("area: ", shapes[0].area()))
+pr(fmt("area: ", shapes[1].area()))
+```
+
+Trait conversions copy the concrete record into arena-backed storage, so a trait
+value or list element does not depend on the lifetime of its source local.
 
 **To grow traits later (not phase 1):**
 

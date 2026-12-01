@@ -372,7 +372,7 @@ class TypeChecker:
             prog.enums.append(ne)
         return mangled
 
-    def check(self, e):
+    def check(self, e, expected_type=None):
         if isinstance(e, IntLit): return 'long'
         if isinstance(e, BoolLit): return 'bool'
         if isinstance(e, StrLit): return 'str'
@@ -383,6 +383,19 @@ class TypeChecker:
             return e.inferred_type
         if isinstance(e, ListLit):
             item_types = [self.check(it) for it in e.items]
+            expected_element = (
+                expected_type[5:]
+                if isinstance(expected_type, str) and expected_type.startswith('list_')
+                else None
+            )
+            if expected_element in self.sigs:
+                for i, item_type in enumerate(item_types, start=1):
+                    if not self._assignment_compatible(expected_element, item_type):
+                        self.errors.append(
+                            f"type error: list element {i} has type '{item_type}', "
+                            f"expected trait '{expected_element}'"
+                        )
+                return expected_type
             if not item_types:
                 return 'list'  # empty: inhabits any list_* via annotation
             norms = [_norm_type_name(t) for t in item_types]
@@ -400,7 +413,7 @@ class TypeChecker:
                 break
             if base == 'str':
                 return 'list_str'
-            if base in self.recs:
+            if base in self.recs or base in self.sigs:
                 return f'list_{base}'
             if base in ('i8','i16','int','u8','u16','u32','u64','char','f32','dbl','bool'):
                 return f'list_{base}'
@@ -866,7 +879,8 @@ class TypeChecker:
             else: self.env.pop(e.var, None)
             return 'long'
         if isinstance(e, LetExpr):
-            vt = self.check(e.value)
+            expected = self._declared_type_name(e.typ) if e.typ is not None else None
+            vt = self.check(e.value, expected)
             if e.typ is not None:
                 t = self._declared_type_name(e.typ)
                 if not self._assignment_compatible(t, vt):
