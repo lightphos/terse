@@ -48,6 +48,11 @@ class TypeChecker:
             return f"{self.source_path}:{line}:{col}: {message}"
         return message
 
+    def _node_location(self, node):
+        line = getattr(node, 'line', 0)
+        col = getattr(node, 'col', 0)
+        return line, col
+
     def _type_name(self, t):
         if t is None:
             return 'long'
@@ -414,7 +419,10 @@ class TypeChecker:
                     base = 'long'
                     continue
                 self.errors.append(
-                    f"type error: list element {i} has type '{t}', expected '{base}'"
+                    self._located(
+                        *self._node_location(e.items[i - 1]),
+                        f"type error: list element {i} has type '{t}', expected '{base}'"
+                    )
                 )
                 break
             if base == 'str':
@@ -491,7 +499,10 @@ class TypeChecker:
             if e.op == '=':
                 if not _types_compatible(lt, rt):
                     self.errors.append(
-                        f"type error: cannot assign '{rt}' to '{lt}'"
+                        self._located(
+                            *self._node_location(e),
+                            f"type error: cannot assign '{rt}' to '{lt}'"
+                        )
                     )
                 return lt
             if e.op == '+':
@@ -540,7 +551,11 @@ class TypeChecker:
                 if self.current_ret is not None and not _types_compatible(self.current_ret, vt):
                     fn = self.current_fn or '<fn>'
                     self.errors.append(
-                        f"type error: ret type '{vt}' does not match function '{fn}' return type '{self.current_ret}'"
+                        self._located(
+                            *self._node_location(e.value),
+                            f"type error: ret type '{vt}' does not match function "
+                            f"'{fn}' return type '{self.current_ret}'"
+                        )
                     )
                 return vt
             if self.current_ret is not None and not _types_compatible(self.current_ret, 'long'):
@@ -586,6 +601,11 @@ class TypeChecker:
                         f"type error: argument 1 of 'err' has type '{arg_types[0]}', expected 'str'"
                     )
                 return 'long'
+            if isinstance(e.func, Var) and e.func.name == 'map' and e.args:
+                source_type = arg_types[0]
+                if isinstance(source_type, str) and source_type.startswith('list_'):
+                    return source_type
+                return 'list_long'
             if isinstance(e.func, Index) and isinstance(e.func.coll, Var):
                 n = e.func.coll.name
                 if n in getattr(self, 'generic_fns', {}):
@@ -634,8 +654,11 @@ class TypeChecker:
                             )
                         expected = ", ".join(sorted(set(ranges)))
                         self.errors.append(
-                            f"type error: function '{n}' expects {expected} argument(s), "
-                            f"got {len(e.args)}"
+                            self._located(
+                                *self._node_location(e),
+                                f"type error: function '{n}' expects {expected} argument(s), "
+                                f"got {len(e.args)}"
+                            )
                         )
                         return 'long'
                     if len(arity_candidates) == 1:
@@ -646,7 +669,11 @@ class TypeChecker:
                         resolved = _resolve_overload(partials, arg_types)
                         if resolved is None:
                             self.errors.append(
-                                f"type error: no overload of '{n}' matches ({', '.join(arg_types)})"
+                                self._located(
+                                    *self._node_location(e),
+                                    f"type error: no overload of '{n}' matches "
+                                    f"({', '.join(arg_types)})"
+                                )
                             )
                             return 'long'
                         ret_type = resolved[2]
@@ -680,13 +707,16 @@ class TypeChecker:
                                 )
                             self.env[param.name] = expected_type
                         self.env = old_env
-                    if len(declarations) > 1:
+                    if not n.startswith('__module__'):
                         for i, (actual, param) in enumerate(zip(arg_types, fn.params)):
                             expected_type = _norm_type_name(param.typ) if param.typ else 'long'
                             if not _types_compatible(expected_type, actual):
                                 self.errors.append(
-                                    f"type error: argument {i + 1} of '{n}' has type "
-                                    f"'{actual}', expected '{expected_type}'"
+                                    self._located(
+                                        *self._node_location(e.args[i] if i < len(e.args) else e),
+                                        f"type error: argument {i + 1} of '{n}' has type "
+                                        f"'{actual}', expected '{expected_type}'"
+                                    )
                                 )
                     return ret_type
                 overs = getattr(self, 'overloads', {}).get(n) or []
@@ -695,7 +725,11 @@ class TypeChecker:
                     resolved = _resolve_overload(pack, arg_types)
                     if resolved is None:
                         self.errors.append(
-                            f"type error: no overload of '{n}' matches ({', '.join(arg_types)})"
+                            self._located(
+                                *self._node_location(e),
+                                f"type error: no overload of '{n}' matches "
+                                f"({', '.join(arg_types)})"
+                            )
                         )
                         return 'long'
                     return resolved[2]
@@ -895,7 +929,10 @@ class TypeChecker:
                 t = self._declared_type_name(e.typ)
                 if not self._assignment_compatible(t, vt):
                     self.errors.append(
-                        f"type error: '{e.name}' declared '{t}' but value is '{vt}'"
+                        self._located(
+                            *self._node_location(e.value),
+                            f"type error: '{e.name}' declared '{t}' but value is '{vt}'"
+                        )
                     )
                 else:
                     if t.startswith('list_') or t in ('list', 'List', 'str', 'bool') or t in (
@@ -922,13 +959,19 @@ class TypeChecker:
             else:
                 item_types = []
                 self.errors.append(
-                    f"type error: tuple destructuring requires a tuple value, "
-                    f"got '{tuple_type}'"
+                    self._located(
+                        *self._node_location(e.value),
+                        f"type error: tuple destructuring requires a tuple value, "
+                        f"got '{tuple_type}'"
+                    )
                 )
             if tuple_type.startswith('tuple__') and len(item_types) != len(e.names):
                 self.errors.append(
-                    f"type error: tuple destructuring expects {len(e.names)} value(s), "
-                    f"got {len(item_types)}"
+                    self._located(
+                        *self._node_location(e.value),
+                        f"type error: tuple destructuring expects {len(e.names)} value(s), "
+                        f"got {len(item_types)}"
+                    )
                 )
                 item_types = ['long'] * len(e.names)
             old_values = {name: self.env.get(name) for name in e.names}

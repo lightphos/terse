@@ -453,6 +453,56 @@ class TestModules(unittest.TestCase):
 
 
 class TestErrors(unittest.TestCase):
+    def test_return_type_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            fn bad() -> long {
+              ret "text"
+            }
+            go bad()
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: ret type 'str' does not match function 'bad' return type 'long'"
+        )
+
+    def test_declared_binding_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              val n: long = "text"
+              n
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: 'n' declared 'long' but value is 'str'"
+        )
+
+    def test_assignment_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              var n = 1
+              n = "text"
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":3:\d+: type error: cannot assign 'str' to 'long'"
+        )
+
+    def test_argument_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            fn needs_long(n: long) -> long = n
+            go needs_long("text")
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: argument 1 of 'needs_long' has type 'str', expected 'long'"
+        )
+
     def test_unknown_function(self):
         _, code, log = compile_src("go { pr(no_such_fn()) }")
         self.assertNotEqual(code, 0)

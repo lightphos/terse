@@ -351,7 +351,7 @@ svr -> hdlr -> entity -> db | msg
 
 | Step | Action |
 |------|--------|
-| D1 | **In progress:** unknown name/function and source locations are end-to-end; expand `path:line:col: message` to every hard error |
+| D1 | **In progress:** unknown name/function plus return, binding, assignment, tuple, list-element, and argument mismatches have source locations; expand to every hard error |
 | D2 | Ban silent default-to-`long` on real mismatches (list element, ret type) |
 | D3 | Terse error first; optional secondary `C backend: …` line |
 

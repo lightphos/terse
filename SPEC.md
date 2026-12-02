@@ -534,9 +534,10 @@ Other type-checker findings may be printed as `type warning: …` without aborti
 
 ### Source locations
 
-When the AST carries line/column (e.g. names and calls), diagnostics use
-`path:line:col: message`. Unknown-name and unknown-function diagnostics have
-source locations. Coverage is expanding to the remaining type errors.
+When the AST carries line/column, diagnostics use
+`path:line:col: message`. Unknown-name, unknown-function, return, binding,
+assignment, tuple destructuring, list element, and function argument diagnostics
+have source locations. Coverage is expanding to the remaining type errors.
 
 ### Loops
 

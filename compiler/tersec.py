@@ -987,6 +987,9 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
         fatal = [e for e in errs if (
             e.startswith("type error")
             or e.startswith("unknown")
+            or "type error:" in e
+            or "unknown name" in e
+            or "unknown function" in e
             or "unknown name" in e
             or "unknown function" in e
             or "does not match" in e
@@ -1001,9 +1004,19 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             is_fatal = (
                 e in fatal or e.startswith("unknown") or "unknown " in e
                 or e.startswith("type error")
+                or "type error:" in e
+                or "unknown name" in e
+                or "unknown function" in e
             )
             if is_fatal:
-                msg = e if e.startswith("type error") or e.startswith("unknown") else f"type error: {e}"
+                msg = (
+                    e
+                    if e.startswith("type error")
+                    or e.startswith("unknown")
+                    or ": type error:" in e
+                    or ": unknown " in e
+                    else f"type error: {e}"
+                )
                 print(msg, file=sys.stderr)
             else:
                 msg = e if e.startswith("type") else f"type warning: {e}"

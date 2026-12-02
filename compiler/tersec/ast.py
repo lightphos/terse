@@ -24,21 +24,29 @@ class Expr:
 @dataclass
 class IntLit(Expr):
     value: int
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class FloatLit(Expr):
     value: float
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class BoolLit(Expr):
     value: bool
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class StrLit(Expr):
     value: str
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -53,6 +61,8 @@ class Binary(Expr):
     op: str
     left: Expr
     right: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -93,6 +103,8 @@ class TupleLetExpr(Expr):
     names: List[str]
     value: Expr
     body: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -121,11 +133,15 @@ class LetExpr(Expr):
     value: Expr
     body: Expr
     typ: Optional[TypeNode] = None
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class RetExpr(Expr):
     value: Optional[Expr] = None
+    line: int = 0
+    col: int = 0
 
 
 @dataclass

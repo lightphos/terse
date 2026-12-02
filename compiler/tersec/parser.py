@@ -500,11 +500,11 @@ class Parser:
 
     def parse_primary(self):
         t = self.cur()
-        if self.match(TT.INT): self.adv(); return IntLit(t.v)
-        if self.match(TT.FLOAT): self.adv(); return FloatLit(float(t.v))
-        if self.match(TT.TRUE): self.adv(); return BoolLit(True)
-        if self.match(TT.FALSE): self.adv(); return BoolLit(False)
-        if self.match(TT.STRING): self.adv(); return StrLit(t.v)
+        if self.match(TT.INT): self.adv(); return IntLit(t.v, t.line, t.col)
+        if self.match(TT.FLOAT): self.adv(); return FloatLit(float(t.v), t.line, t.col)
+        if self.match(TT.TRUE): self.adv(); return BoolLit(True, t.line, t.col)
+        if self.match(TT.FALSE): self.adv(); return BoolLit(False, t.line, t.col)
+        if self.match(TT.STRING): self.adv(); return StrLit(t.v, t.line, t.col)
         if self.match(TT.IDENT): self.adv(); return Var(t.v, t.line, t.col)
         if self.match(TT.PR, TT.NPR):
             nt = self.adv()
@@ -556,11 +556,11 @@ class Parser:
         return ListLit(items)
 
     def parse_ret(self):
-        self.expect(TT.RET)
+        ret_tok = self.expect(TT.RET)
         value = None
         if not self.match(TT.RBRACE, TT.SEMI, TT.EOF):
             value = self.parse_expr()
-        return RetExpr(value)
+        return RetExpr(value, ret_tok.line, ret_tok.col)
 
     def parse_params(self):
         ps = []
@@ -707,34 +707,34 @@ class Parser:
     def parse_mul(self):
         l = self.parse_unary()
         while self.match(TT.STAR, TT.SLASH, TT.PERCENT):
-            op = self.adv().v
-            l = Binary(op, l, self.parse_unary())
+            op_tok = self.adv()
+            l = Binary(op_tok.v, l, self.parse_unary(), op_tok.line, op_tok.col)
         return l
 
     def parse_add(self):
         l = self.parse_mul()
         while self.match(TT.PLUS, TT.MINUS):
-            op = self.adv().v
-            l = Binary(op, l, self.parse_mul())
+            op_tok = self.adv()
+            l = Binary(op_tok.v, l, self.parse_mul(), op_tok.line, op_tok.col)
         return l
 
     def parse_cmp(self):
         l = self.parse_add()
         while self.match(TT.EQ, TT.NEQ, TT.LT, TT.GT, TT.LE, TT.GE):
-            op = self.adv().v
-            l = Binary(op, l, self.parse_add())
+            op_tok = self.adv()
+            l = Binary(op_tok.v, l, self.parse_add(), op_tok.line, op_tok.col)
         return l
 
     def parse_and(self):
         l = self.parse_cmp()
         while self.match(TT.AND):
-            self.adv(); l = Binary('&&', l, self.parse_cmp())
+            op_tok = self.adv(); l = Binary('&&', l, self.parse_cmp(), op_tok.line, op_tok.col)
         return l
 
     def parse_or(self):
         l = self.parse_and()
         while self.match(TT.OR):
-            self.adv(); l = Binary('||', l, self.parse_and())
+            op_tok = self.adv(); l = Binary('||', l, self.parse_and(), op_tok.line, op_tok.col)
         return l
 
     def parse_ternary(self):
@@ -750,14 +750,15 @@ class Parser:
     def parse_assign(self):
         l = self.parse_ternary()
         if self.match(TT.ASSIGN):
-            self.adv()
+            op_tok = self.adv()
             r = self.parse_assign()
-            return Binary('=', l, r)
+            return Binary('=', l, r, op_tok.line, op_tok.col)
         if self.match(TT.PLUSEQ, TT.MINUSEQ, TT.STAREQ, TT.SLASHEQ, TT.PERCENTEQ):
-            op = self.adv().v
+            op_tok = self.adv()
             r = self.parse_assign()
-            base_op = op[0]
-            return Binary('=', l, Binary(base_op, l, r))
+            base_op = op_tok.v[0]
+            return Binary('=', l, Binary(base_op, l, r, op_tok.line, op_tok.col),
+                          op_tok.line, op_tok.col)
         return l
 
     def parse_pipe(self):
