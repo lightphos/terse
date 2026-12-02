@@ -35,3 +35,10 @@ fn t_capture_nested() {
 fn t_plain_lambda_still() {
   tst.eq(apply(|n| n + 100, 7), 107)
 }
+
+fn t_capture_var_snapshot() {
+  var k = 3
+  val f = |n| n * k
+  k = 10
+  tst.eq(apply(f, 4), 12)
+}

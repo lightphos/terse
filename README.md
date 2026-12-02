@@ -71,8 +71,9 @@ choco install mingw -y
 ## Test Suite
 
 ```bash
-make verify    # host unit tests
-make tst       # tst/t_*.te
+make verify      # host unit tests + all tst/t_*.te programs
+make verify-all  # explicit combined verification gate
+make tst         # Terse tests only
 
 WIP Native compiler:
 make tcc && make tcc1 && make bootstrap   # native frontend stages

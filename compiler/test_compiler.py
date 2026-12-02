@@ -223,6 +223,18 @@ class TestHigherOrder(unittest.TestCase):
         """)
         assert_result(self, src, "11")
 
+    def test_lambda_captures_var_by_value(self):
+        src = textwrap.dedent("""\
+            fn apply(f: fn, x: long) -> long = f(x)
+            go {
+              var k = 3
+              val f = |n| n * k
+              k = 10
+              apply(f, 4)
+            }
+        """)
+        assert_result(self, src, "12")
+
     def test_lambda_map_pipe(self):
         src = textwrap.dedent("""\
             fn sum(xs: [long]) -> long {

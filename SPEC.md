@@ -90,7 +90,7 @@ Integer types mix freely; int↔float promotes toward float. `str` does not mix 
 | Enum | `en Option { Some(long), None }` | Implemented; payloads ok |
 | Trait | `tr Printable { fn str() -> str }` | Implemented (implicit satisfaction) |
 | Function | `fn(long) -> long` | Limited higher-order |
-| Tuple | `(long, str)` | Implemented for literals, tuple returns, printing, and local destructuring with `_` placeholders; tuple match patterns are supported, but nested tuple patterns are limited |
+| Tuple | `(long, str)` | Implemented for literals, tuple returns, printing, local destructuring with `_` placeholders, and tuple match patterns; nested tuple patterns are limited |
 
 Inference is local. Annotate non-`long` parameters/returns when needed.
 
@@ -591,11 +591,13 @@ python3 tersec.py run main.te
 - `go` entry; `pr`; string/int concat  
 - Unit-test runner; hard errors for unknown names/functions  
 - Output: `~/.terse/out`; optional `lib` objects (`TERSE_AUTOLIB` for auto-link)  
+- Tuple literals, tuple returns, tuple destructuring, `_` placeholders, and tuple match patterns  
+- Closures that capture outer `val`/`var` locals by value  
 
 ### Limited
-- Higher-order / closures with capture (**supported** for outer `val`/`var` locals)  
+- Closures may capture outer `val`/`var` locals by value; capture mutation and nested lifetime edge cases are intentionally limited  
 - Generics: monomorphized `fn`/`rec`/`en`; specialized pattern names (`Opt__long`); generic trait *params* incomplete  
-- Tuple types/patterns (parsed; not a polished feature)  
+- Tuple types/patterns: nested tuple patterns remain limited  
 - HTTP via `lib/cnx/http.te` (blocking single-connection `srv`)  
 - Full structural type errors (beyond unknown names)
 
@@ -635,6 +637,8 @@ Use `~~>` handlers with non-blocking servers. Do not use bare `tim.wait` or `~` 
 ### Closures
 
 Lambdas `|params| body` may read outer `val`/`var` locals. Captures are **copied by value** into an arena-allocated env when the lambda is created.
+Mutating the source `var` after lambda creation does not change the captured value.
+Nested function definitions are not a supported capture mechanism, and global/function captures beyond named-function values are not defined.
 
 ```terse
 val k = 10

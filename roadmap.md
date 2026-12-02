@@ -104,9 +104,10 @@ No silent expansion of std without a SPEC/BNF note.
 - Bounds process-exit with `index`/`len` in message; tests cover negative and upper-bound indexes **Done (host)**
 - **`tc.te`:** T3/T4 when native must compile non-`long` lists / maps
 
-### 1.5 Tooling quality gate  **Next**
-- `make verify` = `test_compiler.py` + selected `tst/*.te`
-- `test.sh` continues to list failed files
+### 1.5 Tooling quality gate  **Done (host)**
+- `make verify` = `test_compiler.py` + all top-level `tst/t_*.te`
+- `make verify-all` is an explicit alias for the combined gate
+- `support/run_tst.py` provides the cross-platform Terse test runner
 - Keep unknown-name / mismatch tests in the suite
 - **`tc.te`:** optional later — a `make bootstrap-verify` that rebuilds stage0→stage1 and compiles a small smoke set with the native binary
 
@@ -320,10 +321,10 @@ svr -> hdlr -> entity -> db | msg
 
 | Step | Action |
 |------|--------|
-| B1 | SPEC §3: tuple = **Implemented** for literals, returns, local `val a, b = …`, `_` wildcard; state what is *not* supported (e.g. full match patterns) unless implemented |
-| B2 | Tests in `tst/t_tuple.te`: arity mismatch error; `val a, _ = …` / `val _, b = …`; nested only if supported |
-| B3 | Typecheck: hard error on wrong arity / type mismatch — no silent `long` fill |
-| B4 | BNF: production for tuple bind + `_` |
+| B1 | **Done:** SPEC §3 documents tuple literals, returns, destructuring, `_`, and tuple match patterns; nested tuple patterns are limited |
+| B2 | **Done:** `tst/t_tuple.te` and compiler unit tests cover destructuring, wildcards, tuple matches, and wrong arity |
+| B3 | **Done:** wrong arity and non-tuple destructuring are hard type errors |
+| B4 | **Done:** BNF documents tuple types and tuple binding with `_` |
 
 **Done when:** no “parsed but half-real” tuple story.
 
@@ -335,10 +336,10 @@ svr -> hdlr -> entity -> db | msg
 
 | Step | Action |
 |------|--------|
-| C1 | SPEC: what may be captured (outer `val`/`var` only), by value; not functions/globals unless intended |
-| C2 | Tests: `tst/t_closure.te` / `t_lambda.te` — capture, nested lambda, `|>` + lambda |
-| C3 | Reject or document: capturing `var` mutated after closure creation |
-| C4 | Mark SPEC Limited → Implemented **only** for rules covered by tests |
+| C1 | **Done:** SPEC defines captures of outer `val`/`var` locals as copied by value |
+| C2 | **Done:** `tst/t_closure.te` / `t_lambda.te` cover capture, nested lambda, and `|>` + lambda |
+| C3 | **Done:** mutating a captured `var` after lambda creation does not change the captured value |
+| C4 | **Done:** the supported local-capture rules are marked Implemented; lifetime edge cases remain Limited |
 
 **Done when:** users can rely on lambdas in `map` / `|>` under documented rules.
 

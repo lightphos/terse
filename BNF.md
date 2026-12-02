@@ -65,6 +65,10 @@
 
 <fn-decl>       ::= [<vis>] "fn" <fn-name> <params>
                     [ "->" <type> ] <fn-body>
+                  | [<vis>] "~~" "fn" <fn-name> <params>
+                    [ "->" <type> ] <fn-body>
+                  | [<vis>] "~~>" "fn" <fn-name> <params>
+                    [ "->" <type> ] <fn-body>
 
 <go-decl>       ::= "go" <fn-body>
 
@@ -90,7 +94,7 @@
                   | "{" <type> ":" <type> "}"
                   | "rec" "{" [ <field> { "," <field> } [ "," ] ] "}"
                   | "(" ")"
-                  | "(" <type> "," <type> { "," <type> } [ "," ] ")"   (* tuple — Limited *)
+                  | "(" <type> "," <type> { "," <type> } [ "," ] ")"   (* tuple *)
 
 <field>         ::= IDENT ":" <type>
 
@@ -131,7 +135,9 @@
 <postfix-op>    ::= "." IDENT
                   | "(" [ <expr> { "," <expr> } [ "," ] ] ")"
                   | "[" <expr> "]"
+                  | "[" <expr> ".." <expr> "]"
                   | "?"
+                  | "trap" IDENT ":" <block-expr>
 
 <primary-expr>  ::= INT
                   | FLOAT
@@ -216,6 +222,8 @@
                   | <ret-expr>
                   | <jump-expr>
                   | <expr>
+
+<trap-expr>     ::= <expr> "trap" IDENT ":" <block-expr>
 
 <binding>       ::= "val" IDENT [ ":" <type> ] "=" <expr>
                   | "var" IDENT [ ":" <type> ] "=" <expr>

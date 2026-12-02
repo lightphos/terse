@@ -1,4 +1,4 @@
-.PHONY: terse vscode-terse install-vscode-terse compile tcc tcc1 bootstrap test clean help tst
+.PHONY: terse vscode-terse install-vscode-terse compile tcc tcc1 bootstrap test clean help tst verify verify-all
 
 # On macOS, `gcc` is usually Apple clang. Override: make CC=gcc-14
 export CC ?= clang
@@ -29,14 +29,19 @@ help:
 	@echo "  make run.NAME    - compile and run src/NAME.te with host tersec and run"
 	@echo "  make tst.NAME    - tst/t_NAME.te"
 	@echo "  make tst         - run all tst t_*.te file"
-	@echo "  make verify      - run compiler/test_compiler.py"
+	@echo "  make verify      - run host unit tests and all top-level Terse tests"
+	@echo "  make verify-all  - explicit alias for the combined verification gate"
 	@echo "  make clean"
 	@echo "CC=$(CC)  (export CC=... to change C compiler used by tc stages)"
 
-all: tst verify
+all: verify
 
-verify:
+# Combined host gate: Python unit tests + all top-level Terse tst/t_*.te programs.
+verify: verify-all
+
+verify-all:
 	$(PYTHON) $(TERSEC_TEST)
+	$(PYTHON) support/run_tst.py
 
 # --- Bootstrap ----------------------------------------------------------
 # Host-generated C for tc.te is ~130KB and fine.
