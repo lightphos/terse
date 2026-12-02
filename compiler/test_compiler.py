@@ -176,6 +176,17 @@ class TestControl(unittest.TestCase):
         _, code, log = compile_src("go { while true { 1 } }")
         self.assertNotEqual(code, 0)
         self.assertIn("unknown name 'while'", log)
+        self.assertRegex(log, r":1:\d+: unknown name 'while'")
+
+    def test_unknown_function_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              missing(42)
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertIn("unknown function 'missing'", log)
+        self.assertRegex(log, r":2:\d+: unknown function 'missing'")
 
     def test_loop_for(self):
         src = textwrap.dedent("""\
@@ -446,11 +457,13 @@ class TestErrors(unittest.TestCase):
         _, code, log = compile_src("go { pr(no_such_fn()) }")
         self.assertNotEqual(code, 0)
         self.assertIn("unknown", log.lower())
+        self.assertRegex(log, r":1:\d+: unknown function 'no_such_fn'")
 
     def test_unknown_name(self):
         _, code, log = compile_src("go { pr(not_defined) }")
         self.assertNotEqual(code, 0)
         self.assertIn("unknown", log.lower())
+        self.assertRegex(log, r":1:\d+: unknown name 'not_defined'")
 
     def test_trap_catches_and_rethrows_to_outer_trap(self):
         src = textwrap.dedent("""\

@@ -69,7 +69,7 @@ except ImportError:
 def _rewrite_module_expr(e, local_functions, imported_modules):
     if isinstance(e, Var):
         if e.name in local_functions:
-            return Var(local_functions[e.name])
+            return Var(local_functions[e.name], e.line, e.col)
         return e
     if isinstance(e, Member):
         if isinstance(e.obj, Var) and e.obj.name in imported_modules:
@@ -983,7 +983,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             prog.toplevel = _auto_test_toplevel(prog)
         if verbose:
             print("funcs:", [f.name for f in prog.funcs])
-        errs = TypeChecker().check_program(prog)
+        errs = TypeChecker(source_path).check_program(prog)
         fatal = [e for e in errs if (
             e.startswith("type error")
             or e.startswith("unknown")
@@ -1201,7 +1201,7 @@ def main():
             prog = _load_source_modules(Parser(Lexer(src).tokenize()).parse_program(), args.source)
             if prog.toplevel is None and _is_test_source(args.source):
                 prog.toplevel = _auto_test_toplevel(prog)
-            errs = TypeChecker().check_program(prog)
+            errs = TypeChecker(args.source).check_program(prog)
             if errs:
                 for e in errs: print(e)
                 sys.exit(1)

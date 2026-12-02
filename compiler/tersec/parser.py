@@ -505,10 +505,11 @@ class Parser:
         if self.match(TT.TRUE): self.adv(); return BoolLit(True)
         if self.match(TT.FALSE): self.adv(); return BoolLit(False)
         if self.match(TT.STRING): self.adv(); return StrLit(t.v)
-        if self.match(TT.IDENT): self.adv(); return Var(t.v)
+        if self.match(TT.IDENT): self.adv(); return Var(t.v, t.line, t.col)
         if self.match(TT.PR, TT.NPR):
             nt = self.adv()
-            return Var(nt.v if nt.v else ('pr' if nt.t == TT.PR else 'npr'))
+            name = nt.v if nt.v else ('pr' if nt.t == TT.PR else 'npr')
+            return Var(name, nt.line, nt.col)
         if self.match(TT.RET): return self.parse_ret()
         if self.match(TT.BRK):
             self.adv()

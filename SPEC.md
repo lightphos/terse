@@ -534,7 +534,9 @@ Other type-checker findings may be printed as `type warning: …` without aborti
 
 ### Source locations
 
-When the AST carries line/column (e.g. calls), messages may include `at line:col`. Coverage is best-effort and still expanding.
+When the AST carries line/column (e.g. names and calls), diagnostics use
+`path:line:col: message`. Unknown-name and unknown-function diagnostics have
+source locations. Coverage is expanding to the remaining type errors.
 
 ### Loops
 

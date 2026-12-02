@@ -261,6 +261,7 @@
 
    Diagnostics (host)
    - unknown name / unknown function → hard error (abort before gcc)
+   - unknown name / unknown function → path:line:col diagnostic
    - C-style lp i = 0 binds i in the type checker
    ------------------------------------------------------------ *)
 

@@ -44,6 +44,8 @@ class StrLit(Expr):
 @dataclass
 class Var(Expr):
     name: str
+    line: int = 0
+    col: int = 0
 
 
 @dataclass

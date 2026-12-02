@@ -22,7 +22,8 @@ from .utils import (
 
 
 class TypeChecker:
-    def __init__(self):
+    def __init__(self, source_path=None):
+        self.source_path = source_path
         self.funcs = {}
         self.env = {}
         self.errors = []
@@ -41,6 +42,11 @@ class TypeChecker:
         self.function_decls = {}  # name -> concrete FnDecl overloads
         self.specialized = {}  # mangled -> FnDecl / rec / en
         self.prog = None
+
+    def _located(self, line, col, message):
+        if self.source_path and line and col:
+            return f"{self.source_path}:{line}:{col}: {message}"
+        return message
 
     def _type_name(self, t):
         if t is None:
@@ -446,7 +452,9 @@ class TypeChecker:
                 'parse','starts','ends','map','fmt','err'
             ): return 'fn'
             if e.name in ('http','db','tst','fs','gcc','io','prc','sock','arena','time','tim','async','loop'): return 'mod'
-            self.errors.append(f"unknown name '{e.name}'")
+            self.errors.append(self._located(
+                e.line, e.col, f"unknown name '{e.name}'"
+            ))
             return 'long'
         if isinstance(e, Member):
             if isinstance(e.obj, Index) and isinstance(e.obj.coll, Var):
@@ -564,7 +572,9 @@ class TypeChecker:
                             'has','up','low','trim','split','join','parse','starts','ends','map','fmt','err','drain'}
                 if (n not in self.funcs and n not in builtins and n not in self.env
                         and n not in getattr(self, 'generic_fns', {})):
-                    self.errors.append(f"unknown function '{n}'")
+                    self.errors.append(self._located(
+                        e.func.line, e.func.col, f"unknown function '{n}'"
+                    ))
             arg_types = [self.check(a) for a in e.args]
             if isinstance(e.func, Var) and e.func.name == 'err':
                 if len(e.args) != 1:
