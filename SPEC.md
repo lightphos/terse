@@ -535,9 +535,17 @@ Other type-checker findings may be printed as `type warning: …` without aborti
 ### Source locations
 
 When the AST carries line/column, diagnostics use
-`path:line:col: message`. Unknown-name, unknown-function, return, binding,
-assignment, tuple destructuring, list element, and function argument diagnostics
-have source locations. Coverage is expanding to the remaining type errors.
+`path:line:col: message`. Locations are currently provided for unknown names
+and functions, return and body-yield mismatches, declared bindings, assignments,
+tuple destructuring and tuple patterns, list/map elements and keys, parameter
+defaults, and function arguments.
+
+### C backend failures
+
+When C compilation or linking fails, the host compiler prefixes the first
+backend diagnostic with the Terse source path and phase. Remaining C compiler
+output is included for context; C source line numbers refer to generated C,
+not directly to Terse source.
 
 ### Loops
 

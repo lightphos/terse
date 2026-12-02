@@ -183,14 +183,21 @@ class TypeChecker:
                     default_type = self.check(p.default)
                     if not _types_compatible(ptype, default_type):
                         self.errors.append(
-                            f"type error: default for parameter '{p.name}' in function "
-                            f"'{f.name}' has type '{default_type}', expected '{ptype}'"
+                            self._located(
+                                *self._node_location(p.default),
+                                f"type error: default for parameter '{p.name}' in function "
+                                f"'{f.name}' has type '{default_type}', expected '{ptype}'"
+                            )
                         )
                 self.env[p.name] = ptype
             body_t = self.check(f.body)
             if body_t and not _types_compatible(self.current_ret, body_t):
                 self.errors.append(
-                    f"type error: function '{f.name}' returns '{self.current_ret}' but body yields '{body_t}'"
+                    self._located(
+                        *self._node_location(f.body),
+                        f"type error: function '{f.name}' returns "
+                        f"'{self.current_ret}' but body yields '{body_t}'"
+                    )
                 )
             self.current_fn = None
             self.current_ret = None
@@ -328,7 +335,11 @@ class TypeChecker:
         body_t = self.check(nf.body)
         if body_t and not _types_compatible(ret, body_t):
             self.errors.append(
-                f"type error: function '{mangled}' returns '{ret}' but body yields '{body_t}'"
+            self._located(
+                *self._node_location(nf.body),
+                f"type error: function '{mangled}' returns '{ret}' "
+                f"but body yields '{body_t}'"
+            )
             )
         self.current_fn, self.current_ret, self.env = old_fn, old_ret, old_env
         return mangled
@@ -403,8 +414,11 @@ class TypeChecker:
                 for i, item_type in enumerate(item_types, start=1):
                     if not self._assignment_compatible(expected_element, item_type):
                         self.errors.append(
-                            f"type error: list element {i} has type '{item_type}', "
-                            f"expected trait '{expected_element}'"
+                            self._located(
+                                *self._node_location(e.items[i - 1]),
+                                f"type error: list element {i} has type '{item_type}', "
+                                f"expected trait '{expected_element}'"
+                            )
                         )
                 return expected_type
             if not item_types:
@@ -701,9 +715,12 @@ class TypeChecker:
                             expected_type = _norm_type_name(param.typ) if param.typ else 'long'
                             if not _types_compatible(expected_type, default_type):
                                 self.errors.append(
-                                    f"type error: default for parameter '{param.name}' in "
-                                    f"function '{n}' has type '{default_type}', "
-                                    f"expected '{expected_type}'"
+                                    self._located(
+                                        *self._node_location(param.default),
+                                        f"type error: default for parameter '{param.name}' in "
+                                        f"function '{n}' has type '{default_type}', "
+                                        f"expected '{expected_type}'"
+                                    )
                                 )
                             self.env[param.name] = expected_type
                         self.env = old_env
@@ -874,9 +891,25 @@ class TypeChecker:
             if not e.entries:
                 return 'map_str_long'
             vt = self.check(e.entries[0][1])
-            self.check(e.entries[0][0])
-            for k, v in e.entries[1:]:
-                self.check(k); self.check(v)
+            for i, (k, v) in enumerate(e.entries):
+                key_type = self.check(k)
+                value_type = vt if i == 0 else self.check(v)
+                if key_type != 'str':
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(k),
+                            f"type error: map key {i + 1} has type '{key_type}', "
+                            "expected 'str'"
+                        )
+                    )
+                if not _types_compatible(vt, value_type):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(v),
+                            f"type error: map value {i + 1} has type '{value_type}', "
+                            f"expected '{vt}'"
+                        )
+                    )
             if vt == 'str':
                 return 'map_str_str'
             return 'map_str_long'
@@ -995,7 +1028,9 @@ class TypeChecker:
         if isinstance(e, MatchExpr):
             subj_type = self.check(e.subject)
             for arm in e.arms:
-                self.check_pattern(arm.pattern, subj_type)
+                self.check_pattern(
+                    arm.pattern, subj_type, self._node_location(e.subject)
+                )
                 if arm.guard is not None:
                     self.check(arm.guard)
                 self.check(arm.value)
@@ -1014,7 +1049,7 @@ class TypeChecker:
             return 'long'
         return 'long'
 
-    def check_pattern(self, pat, subj_type):
+    def check_pattern(self, pat, subj_type, location=(0, 0)):
         if isinstance(pat, Wildcard):
             return
         if isinstance(pat, BindPattern):
@@ -1028,32 +1063,38 @@ class TypeChecker:
                 ftypes = self.enums[subj_type][pat.variant]
                 for i, sub in enumerate(pat.fields):
                     ft = ftypes[i] if i < len(ftypes) else 'long'
-                    self.check_pattern(sub, ft)
+                    self.check_pattern(sub, ft, location)
             return
         if isinstance(pat, TuplePattern):
             if subj_type.startswith('tuple__'):
                 item_types = subj_type[7:].split('__')
                 if len(pat.items) != len(item_types):
                     self.errors.append(
-                        f"type error: tuple pattern expects {len(pat.items)} value(s), "
-                        f"got {len(item_types)}"
+                        self._located(
+                            *location,
+                            f"type error: tuple pattern expects {len(pat.items)} value(s), "
+                            f"got {len(item_types)}"
+                        )
                     )
                 for i, subpat in enumerate(pat.items):
                     sub_type = item_types[i] if i < len(item_types) else 'long'
-                    self.check_pattern(subpat, sub_type)
+                    self.check_pattern(subpat, sub_type, location)
             else:
                 self.errors.append(
-                    f"type error: tuple pattern requires a tuple subject, "
-                    f"got '{subj_type}'"
+                    self._located(
+                        *location,
+                        f"type error: tuple pattern requires a tuple subject, "
+                        f"got '{subj_type}'"
+                    )
                 )
             return
         if isinstance(pat, ListPattern):
-            for p in pat.items: self.check_pattern(p, 'long')
+            for p in pat.items: self.check_pattern(p, 'long', location)
             return
         if isinstance(pat, RecordPattern):
             for field_name, subpat in pat.fields:
                 if subpat is not None:
-                    self.check_pattern(subpat, 'long')
+                    self.check_pattern(subpat, 'long', location)
             return
         raise SyntaxError(f"unsupported pattern type {type(pat).__name__}")
 

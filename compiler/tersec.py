@@ -969,6 +969,21 @@ def _tls_hint():
     return "Linux: sudo apt install libssl-dev   OR   sudo dnf install openssl-devel"
 
 
+def _format_c_backend_failure(source_path, phase, output):
+    details = (output or "").strip().splitlines()
+    markers = ("error:", "fatal error:", "undefined reference", "cannot find", "collect2:")
+    error_index = next(
+        (i for i, line in enumerate(details) if any(m in line.lower() for m in markers)),
+        0,
+    )
+    primary = details[error_index] if details else "compiler returned a failure without diagnostics"
+    message = f"C backend {phase} failed for '{source_path}': {primary}"
+    remaining = [line for i, line in enumerate(details) if i != error_index]
+    if remaining:
+        message += "\n" + "\n".join(remaining)
+    return message
+
+
 def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                   as_lib=False, link_libs=True, force=False, lib_key=None):
     try:
@@ -1051,8 +1066,9 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                 + _tls_cflags(need_tls),
                 capture_output=True, text=True)
             if r.returncode != 0:
-                print("C compile failed:", file=sys.stderr)
-                print(r.stderr, file=sys.stderr)
+                err = (r.stderr or r.stdout or "").strip()
+                print(_format_c_backend_failure(source_path, "C compilation", err),
+                      file=sys.stderr)
                 return 1
             write_lib_meta(key, deps, extra={"use_path": key.replace(os.sep, ".")})
             if not keep_c:
@@ -1122,14 +1138,9 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                 + _tls_cflags(need_tls),
                 capture_output=True, text=True, env=run_env)
             if r.returncode != 0:
-                print("C compile failed:", file=sys.stderr)
                 err = (r.stderr or r.stdout or "").strip()
-                if err:
-                    for line in err.splitlines():
-                        if "error:" in line.lower():
-                            print(line, file=sys.stderr)
-                            break
-                    print(err, file=sys.stderr)
+                print(_format_c_backend_failure(source_path, "C compilation", err),
+                      file=sys.stderr)
                 if "openssl/ssl.h" in err or "openssl/err.h" in err:
                     print("hint: OpenSSL headers not found. " + _tls_hint(), file=sys.stderr)
                     print("      Or disable TLS: TERSE_NO_TLS=1", file=sys.stderr)
@@ -1139,7 +1150,10 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                 print("gcc:", " ".join(cmd_l), file=sys.stderr)
             r = subprocess.run(cmd_l, capture_output=True, text=True, env=run_env)
             if r.returncode != 0:
-                print("C link failed:", file=sys.stderr); print(r.stderr, file=sys.stderr); return 1
+                err = (r.stderr or r.stdout or "").strip()
+                print(_format_c_backend_failure(source_path, "linking", err),
+                      file=sys.stderr)
+                return 1
             try: os.remove(main_obj)
             except OSError: pass
         else:
@@ -1150,15 +1164,9 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                 print("gcc:", " ".join(cmd), file=sys.stderr)
             r = subprocess.run(cmd, capture_output=True, text=True, env=run_env)
             if r.returncode != 0:
-                print("C compile failed:", file=sys.stderr)
                 err = (r.stderr or r.stdout or "").strip()
-                if err:
-                    # First real error line for quicker scan
-                    for line in err.splitlines():
-                        if "error:" in line.lower():
-                            print(line, file=sys.stderr)
-                            break
-                    print(err, file=sys.stderr)
+                print(_format_c_backend_failure(source_path, "C compilation", err),
+                      file=sys.stderr)
                 return 1
 
         if not keep_c:

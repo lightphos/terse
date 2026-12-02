@@ -453,6 +453,67 @@ class TestModules(unittest.TestCase):
 
 
 class TestErrors(unittest.TestCase):
+    def test_function_body_return_mismatch_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            fn bad() -> str {
+              42
+            }
+            go bad()
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: function 'bad' returns 'str' but body yields 'long'"
+        )
+
+    def test_default_parameter_mismatch_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            fn bad(value: str = 42) -> str = value
+            go bad()
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":1:\d+: type error: default for parameter 'value' in function 'bad' "
+            r"has type 'long', expected 'str'"
+        )
+
+    def test_mixed_list_element_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              [1, "bad"]
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: list element 2 has type 'str', expected 'long'"
+        )
+
+    def test_mixed_map_value_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              {"first": 1, "second": "bad"}
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: map value 2 has type 'str', expected 'long'"
+        )
+
+    def test_tuple_pattern_mismatch_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            fn bad(value: long) -> long =
+              if value { (a, b) => a }
+            go bad(1)
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: tuple pattern requires a tuple subject, got 'long'"
+        )
+
     def test_return_type_location(self):
         _, code, log = compile_src(textwrap.dedent("""\
             fn bad() -> long {

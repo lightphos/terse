@@ -351,9 +351,9 @@ svr -> hdlr -> entity -> db | msg
 
 | Step | Action |
 |------|--------|
-| D1 | **In progress:** unknown name/function plus return, binding, assignment, tuple, list-element, and argument mismatches have source locations; expand to every hard error |
-| D2 | Ban silent default-to-`long` on real mismatches (list element, ret type) |
-| D3 | Terse error first; optional secondary `C backend: …` line |
+| D1 | **In progress:** source locations cover unknown names/functions, return/body, binding, assignment, tuple, list/map element/key, defaults, and argument mismatches; expand to remaining hard errors |
+| D2 | **In progress:** covered list/map, return, binding, assignment, tuple, and argument mismatches abort before C compilation; audit remaining recovery defaults |
+| D3 | **Done:** C compile/link failures include the Terse source path, phase, primary backend diagnostic, and remaining compiler output |
 
 **Done when:** at least one error class (e.g. unknown name) is end-to-end with line:col; then expand.
 

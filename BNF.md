@@ -261,7 +261,8 @@
 
    Diagnostics (host)
    - unknown name / unknown function → hard error (abort before gcc)
-   - unknown name / unknown function → path:line:col diagnostic
+   - source-backed type errors → path:line:col diagnostic when available
+   - C backend failures include the Terse source path and compiler output
    - C-style lp i = 0 binds i in the type checker
    ------------------------------------------------------------ *)
 
