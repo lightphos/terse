@@ -53,6 +53,19 @@ class TypeChecker:
         col = getattr(node, 'col', 0)
         return line, col
 
+    def _check_alternative_types(self, then_expr, else_expr, form):
+        then_type = self.check(then_expr)
+        else_type = self.check(else_expr)
+        if not self._assignment_compatible(then_type, else_type):
+            self.errors.append(
+                self._located(
+                    *self._node_location(else_expr),
+                    f"type error: {form} branches have incompatible types "
+                    f"'{then_type}' and '{else_type}'"
+                )
+            )
+        return then_type
+
     def _type_name(self, t):
         if t is None:
             return 'long'
@@ -394,7 +407,7 @@ class TypeChecker:
             prog.enums.append(ne)
         return mangled
 
-    def check(self, e, expected_type=None):
+    def check(self, e, expected_type=None, value_used=True):
         if isinstance(e, IntLit): return 'long'
         if isinstance(e, BoolLit): return 'bool'
         if isinstance(e, StrLit): return 'str'
@@ -914,14 +927,17 @@ class TypeChecker:
                 return 'map_str_str'
             return 'map_str_long'
         if isinstance(e, IfExpr):
-            self.check(e.cond); t=self.check(e.then)
-            if e.els: self.check(e.els)
-            return t
+            self.check(e.cond)
+            if e.els is None:
+                return self.check(e.then)
+            if not value_used:
+                then_type = self.check(e.then)
+                self.check(e.els)
+                return then_type
+            return self._check_alternative_types(e.then, e.els, 'if')
         if isinstance(e, TernaryExpr):
             self.check(e.cond)
-            t = self.check(e.then)
-            self.check(e.els)
-            return t
+            return self._check_alternative_types(e.then, e.els, 'ternary')
         if isinstance(e, LoopExpr):
             old_env = self.env.copy()
             if e.init is not None:
@@ -957,7 +973,7 @@ class TypeChecker:
             return 'long'
         if isinstance(e, LetExpr):
             expected = self._declared_type_name(e.typ) if e.typ is not None else None
-            vt = self.check(e.value, expected)
+            vt = self.check(e.value, expected, value_used=e.name != "_")
             if e.typ is not None:
                 t = self._declared_type_name(e.typ)
                 if not self._assignment_compatible(t, vt):

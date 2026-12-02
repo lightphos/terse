@@ -116,6 +116,27 @@ class TestDefaultParameters(unittest.TestCase):
 
 
 class TestControl(unittest.TestCase):
+    def test_compatible_branch_types(self):
+        src = textwrap.dedent("""\
+            go {
+              val a = if true { 2 } else { 3 }
+              val b = false ? 4 : 5
+              a + b
+            }
+        """)
+        assert_result(self, src, "7")
+
+    def test_discarded_if_statement_allows_different_branch_values(self):
+        src = textwrap.dedent("""\
+            go {
+              var number = 0
+              var text = ""
+              if true { number = 1 } else { text = "unused" }
+              number
+            }
+        """)
+        assert_result(self, src, "1")
+
     def test_if(self):
         src = textwrap.dedent("""\
             fn abs(x: long) -> long = if x < 0 { 0 - x } else { x }
@@ -453,6 +474,28 @@ class TestModules(unittest.TestCase):
 
 
 class TestErrors(unittest.TestCase):
+    def test_if_branch_type_mismatch_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            fn bad(condition: bool) -> str =
+              if condition { "ok" } else { 42 }
+            go bad(true)
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: if branches have incompatible types 'str' and 'long'"
+        )
+
+    def test_ternary_branch_type_mismatch_has_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go true ? "ok" : 42
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":1:\d+: type error: ternary branches have incompatible types 'str' and 'long'"
+        )
+
     def test_function_body_return_mismatch_has_location(self):
         _, code, log = compile_src(textwrap.dedent("""\
             fn bad() -> str {

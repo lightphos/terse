@@ -538,7 +538,7 @@ When the AST carries line/column, diagnostics use
 `path:line:col: message`. Locations are currently provided for unknown names
 and functions, return and body-yield mismatches, declared bindings, assignments,
 tuple destructuring and tuple patterns, list/map elements and keys, parameter
-defaults, and function arguments.
+defaults, function arguments, and incompatible `if`/ternary branches.
 
 ### C backend failures
 
