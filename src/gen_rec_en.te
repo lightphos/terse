@@ -16,6 +16,11 @@ go {
   val b = Box[long] { value: 7 }
   pr(fmt("box=", b.value))
 
+  var boxes: [Box[long]] = []
+  boxes = boxes + b
+  boxes = boxes + [Box[long] { value: 8 }]
+  pr(fmt("boxed=", boxes[0].value, ",", boxes[1].value))
+
   val o = Opt[long].Some(3)
   // specialized name is Opt__long after monomorphize
   if o {

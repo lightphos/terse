@@ -408,6 +408,24 @@ class TestStringsLists(unittest.TestCase):
         """)
         assert_result(self, src, "3")
 
+    def test_list_of_generic_records(self):
+        src = textwrap.dedent("""\
+            Box[T] {
+              value: T
+            }
+            go {
+              var boxes: [Box[long]] = []
+              boxes = boxes + Box[long] { value: 7 }
+              boxes = boxes + [Box[long] { value: 8 }]
+              pr(len(boxes))
+              pr(boxes[0].value)
+              pr(boxes[1].value)
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line], ["2", "7", "8"])
+
     def test_list_type_mismatch_rejected(self):
         _, code, log = compile_src(
             'go { val xs: [long] = ["wrong"]; len(xs) }'

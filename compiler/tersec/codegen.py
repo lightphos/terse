@@ -80,7 +80,7 @@ class CodeGen:
             'list_long': 'list_i64', 'list_int': 'list_i32', 'list_chr': 'list_i8',
             'list_flt': 'list_f32', 'list_dbl': 'list_f64',
             'map_str_long': 'map_str_i64',
-        }.get(t, t)
+        }.get(t, self.c_record_name(t))
 
 
     # --- Host I/O intrinsics (runtime.c only) ---------------------------------
@@ -175,6 +175,7 @@ class CodeGen:
         self.interface_helpers = {}
         self.generic_traits = {}
         self.generic_trait_instances = {}
+        self.generic_records = {}
         self.enum_values = {}  # enum name -> {variant: value}
         self.func_param_types = {}
         self.func_return_types = {}
@@ -320,6 +321,10 @@ class CodeGen:
         if typ is None:
             return 'long'
         if typ.name in self.generic_traits and typ.args:
+            return _mangle_generic(
+                typ.name, [_type_node_name(arg) for arg in typ.args]
+            )
+        if typ.name in self.generic_records and typ.args:
             return _mangle_generic(
                 typ.name, [_type_node_name(arg) for arg in typ.args]
             )
@@ -776,11 +781,7 @@ class CodeGen:
                 record_name = ct[5:]
                 if record_name == 'str':
                     return f"list_get_str({c}, {i})", "str"
-                runtime_name = (
-                    self.rt_num(record_name)
-                    if record_name in ("long", "int", "chr", "byte", "flt", "dbl", "bool")
-                    else record_name
-                )
+                runtime_name = self.rt_num(record_name)
                 return f"list_get_{runtime_name}({c}, {i})", record_name
             if ct in ('List', 'list', 'List_i64'):
                 return f"list_get_i64({c}, {i})", "long"
@@ -2334,6 +2335,9 @@ class CodeGen:
         self.emit()
 
     def generate(self, prog: Program, source_path: Optional[str] = None, as_lib: bool = False, skip_runtime: bool = False, need_tls: Optional[bool] = None) -> str:
+        self.generic_records = {
+            rec.name: rec for rec in prog.recs if getattr(rec, 'type_params', None)
+        }
         self.record_c_names = {
             rec.name: f"terse_rec_{rec.name}"
             for rec in prog.recs
@@ -2630,6 +2634,39 @@ class CodeGen:
                 out.extend(fields)
                 out.append("};")
                 out.append("")
+        for rec in concrete_recs:
+            c_name = self.c_record_name(rec.name)
+            list_name = f"List_{c_name}"
+            out.append(
+                f"static {list_name} list_new_{c_name}(int64_t n) {{ "
+                f"{list_name} list = {{NULL, 0, n}}; "
+                f"if (n > 0) list.d = ({c_name}*)arena_calloc((size_t)n, sizeof({c_name})); "
+                "return list; }"
+            )
+            out.append(
+                f"static {list_name} list_push_{c_name}({list_name} list, {c_name} value) {{ "
+                f"if (list.n >= list.cap) {{ list.cap = list.cap ? list.cap * 2 : 8; "
+                f"list.d = ({c_name}*)arena_realloc(list.d, (size_t)list.cap * sizeof({c_name})); }} "
+                "list.d[list.n++] = value; return list; }"
+            )
+            out.append(
+                f"static int64_t list_len_{c_name}({list_name} list) {{ return list.n; }}"
+            )
+            out.append(
+                f"static {c_name} list_get_{c_name}({list_name} list, int64_t index) {{ "
+                "if (index < 0 || index >= list.n) { "
+                'fprintf(stderr, "index out of bounds: index %lld len %lld\\n", '
+                "(long long)index, (long long)list.n); exit(1); } "
+                "return list.d[index]; }"
+            )
+            out.append(
+                f"static {list_name} list_concat_{c_name}({list_name} left, {list_name} right) {{ "
+                f"{list_name} result = list_new_{c_name}(0); "
+                f"for (int64_t i = 0; i < left.n; i++) result = list_push_{c_name}(result, left.d[i]); "
+                f"for (int64_t i = 0; i < right.n; i++) result = list_push_{c_name}(result, right.d[i]); "
+                "return result; }"
+            )
+            out.append("")
         for tuple_name, item_types in self.tuple_types.items():
             out.append("typedef struct {")
             for i, item_type in enumerate(item_types):

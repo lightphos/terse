@@ -239,12 +239,24 @@ class TypeChecker:
         )
 
     def _declared_type_name(self, typ) -> str:
-        if typ is not None and typ.name in self.generic_traits:
+        if typ is None:
+            return 'long'
+        if typ.name == 'list' and typ.args:
+            return f"list_{self._declared_type_name(typ.args[0])}"
+        if typ.name in self.generic_traits:
             trait = self.generic_traits[typ.name]
             if len(typ.args) == len(trait.type_params):
                 return _mangle_generic(
                     typ.name, [_type_node_name(arg) for arg in typ.args]
                 )
+        if typ.name in self.generic_recs:
+            mangled = self.specialize_rec(
+                typ.name,
+                [_type_node_name(arg) for arg in typ.args],
+                getattr(self, 'prog', None),
+            )
+            if mangled:
+                return mangled
         return _norm_type_name(typ)
 
     def _infer_generic_args(self, g, arg_types):
