@@ -36,7 +36,7 @@
    use usage.util →  src/usage/util.te
    Search: beside importer, then lib/, src/, project root. *)
 
-(* Visibility: optional "pub" before fn / rec / tr / fix.
+(* Visibility: optional "pub" before fn / record / tr / fix.
    Enums (en) are public by default — no pub required to export.
    fix without pub is file-local (not imported by use). *)
 
@@ -47,10 +47,8 @@
 
 <type-decl>     ::= [<vis>] "type" IDENT [ <type-params> ] "=" <type>
 
-<record-decl>   ::= [<vis>] "rec" IDENT [ <type-params> ]
+<record-decl>   ::= [<vis>] IDENT [ <type-params> ]
                     "{" [ <field> { "," <field> } [ "," ] ] "}"
-                  | [<vis>] IDENT "{" [ <field> { "," <field> } [ "," ] ] "}"
-                    (* bare "Point { ... }" sugar for rec *)
 
 <enum-decl>     ::= [<vis>] "en" IDENT [ <type-params> ]
                     "{" [ <enum-variant> { "," <enum-variant> } [ "," ] ] "}"
@@ -92,7 +90,6 @@
                       [ "->" <type> ]
                   | "[" <type> "]"
                   | "{" <type> ":" <type> "}"
-                  | "rec" "{" [ <field> { "," <field> } [ "," ] ] "}"
                   | "(" ")"
                   | "(" <type> "," <type> { "," <type> } [ "," ] ")"   (* tuple *)
 
@@ -241,7 +238,7 @@
    Notes (host semantics — see SPEC.md)
 
    Visibility
-   - pub fn / pub rec / pub tr / pub fix — exported via use
+   - pub fn / pub record / pub tr / pub fix — exported via use
    - en is public by default (optional pub still accepted)
    - plain fix is file-local (renamed when imported as a module)
 

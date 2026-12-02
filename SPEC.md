@@ -32,7 +32,7 @@ ident ::= [a-zA-Z_][a-zA-Z0-9_]*
 ```
 
 ### Keywords (reserved)
-`fn`, `val`, `var`, `fix`, `type`, `if`, `else`, `use`, `ret`, `true`, `false`, `rec`, `en`, `tr`, `self`, `pub`, `lp`, `brk`, `skip`, `go`, `pr`, `npr`, `drain`
+`fn`, `val`, `var`, `fix`, `type`, `if`, `else`, `use`, `ret`, `true`, `false`, `en`, `tr`, `self`, `pub`, `lp`, `brk`, `skip`, `go`, `pr`, `npr`, `drain`
 
 
 ### Literals
@@ -86,7 +86,7 @@ Integer types mix freely; int↔float promotes toward float. `str` does not mix 
 |------|---------|--------|
 | List | `[long]`, `[str]` | Implemented |
 | Map | `{str: long}`, `{str: str}` | Implemented |
-| Record | `rec Point { x: long, y: long }` | Implemented |
+| Record | `Point { x: long, y: long }` | Implemented |
 | Enum | `en Option { Some(long), None }` | Implemented; payloads ok |
 | Trait | `tr Printable { fn str() -> str }` | Implemented (implicit satisfaction) |
 | Function | `fn(long) -> long` | Limited higher-order |
@@ -112,7 +112,7 @@ first(xs)        // infer T from list element
 - Type params: `[T]` or `[A, B]` after the name.
 - Call with inference or explicit `name[Type](...)` / `name[A,B](...)`.
 - Each concrete use emits a specialized C function (`id__long`, …).
-- Generic **`rec Box[T]`** and **`en Opt[T]`** — monomorphize at use:
+- Generic **`Box[T]`** records and **`en Opt[T]`** — monomorphize at use:
   `Box[long] { value: 1 }`, `Opt[long].Some(3)`.
 - **Known limitation:** pattern arms may require specialized names (`Opt__long.Some(x)`) until demangling lands.
 - Generic **`tr Eq[T]`** — structural satisfaction after substitution is supported for generic bounds and local trait values such as `val s: Show[Point] = point`; generic trait-typed function parameters such as `fn f(p: Show[Point])` remain limited.
@@ -126,7 +126,7 @@ first(xs)        // infer T from list element
 | Construct | Default | Export with |
 |-----------|---------|-------------|
 | `en` | **public** | (always available via `use`) |
-| `fn` / `rec` / `tr` | **private** | `pub` |
+| `fn` / record / `tr` | **private** | `pub` |
 | `fix` | **file-local** | `pub fix` |
 
 Tests under `tst/**/t_*.te` may call non-`pub` fns from a parallel `src/` module.
@@ -135,7 +135,7 @@ Tests under `tst/**/t_*.te` may call non-`pub` fns from a parallel `src/` module
 | Declaration | Default visibility | Export with |
 |-------------|-------------------|-------------|
 | `fn` / methods | **private** | `pub fn` |
-| `rec` | **private** | `pub rec` |
+| Record | **private** | `pub` |
 | `tr` | **private** | `pub tr` (when used) |
 | `en` | **public** | (always exportable via `use`) |
 | `fix` | **private (file-local)** | `pub fix` |
@@ -143,7 +143,7 @@ Tests under `tst/**/t_*.te` may call non-`pub` fns from a parallel `src/` module
 ```
 pub fn add(a: long, b: long) -> long = a + b
 
-pub rec Point { x: long, y: long }
+pub Point { x: long, y: long }
 
 en Option { Some(long), None }     // public by default
 
@@ -227,14 +227,14 @@ Alias is the **last** segment (`use calc.math` → `math`). In `tst/` sources, p
 
 Rules:
 
-- Export with **`pub fn`** / **`pub rec`** (tests under `tst/` may see non-`pub` too)
+- Export functions and records with **`pub`** (tests under `tst/` may see non-`pub` too)
 - Prefer package paths under `lib/` for optional libraries
 - No package registry yet — “install” means the file is on the search path
 - Optional: `python3 compiler/tersec.py lib lib/calc/math.te` builds `~/.terse/out/lib/...`
 
 ### What `use m` imports
 - `pub fn` (and all fns when the importer is a **test** `tst/**/t_*.te`)
-- `pub rec` and methods on exported types (tests see all recs/methods)
+- `pub` records and methods on exported types (tests see all records/methods)
 - All `en` (public by default)
 - `pub fix` only (plain `fix` stays file-local; rewritten internally for module code)
 - `std.*` is a builtin surface (no `.te` required when the file is missing)
@@ -331,7 +331,7 @@ fn Point.str() -> str { ... }
 fn print(p: Printable) { pr(p.str()) }
 ```
 
-A `rec` **satisfies** a trait when it has methods with matching names and signatures (implicit; no `impl` keyword).
+A record **satisfies** a trait when it has methods with matching names and signatures (implicit; no `impl` keyword).
 Trait-typed parameters and local bindings accept structurally satisfying records:
 
 ```terse
@@ -607,7 +607,7 @@ python3 tersec.py run main.te
 
 ### Limited
 - Closures may capture outer `val`/`var` locals by value; capture mutation and nested lifetime edge cases are intentionally limited  
-- Generics: monomorphized `fn`/`rec`/`en`; specialized pattern names (`Opt__long`); generic trait *params* incomplete  
+- Generics: monomorphized `fn`/record/`en`; specialized pattern names (`Opt__long`); generic trait *params* incomplete
 - Tuple types/patterns: nested tuple patterns remain limited  
 - HTTP via `lib/cnx/http.te` (blocking single-connection `srv`)  
 - Full structural type errors (beyond unknown names)

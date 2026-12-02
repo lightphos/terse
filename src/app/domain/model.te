@@ -1,12 +1,12 @@
 
 
-pub rec User {
+pub User {
     id: int
     name: str
     email: str
 }
 
-pub rec Credential {
+pub Credential {
     user_id: int
     password_hash: str
 }

@@ -12,7 +12,7 @@ tr Show[T] {
   fn str() -> str
 }
 
-rec Pt {
+Pt {
   x: long,
   y: long
 }

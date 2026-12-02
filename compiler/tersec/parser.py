@@ -64,7 +64,7 @@ class Parser:
                 return TypeNode(name, args)
             # Do NOT consume LBRACE after a type name — body `{ ... }` after
             # `-> Type` must stay for the expression parser. Map/record types
-            # use a leading `{` (handled below) or `map`/`rec` keywords.
+            # use a leading `{` (handled below).
             if self.match(TT.LPAREN):
                 self.adv()
                 if self.match(TT.RPAREN):
@@ -87,16 +87,6 @@ class Parser:
             inner = self.parse_type()
             self.expect(TT.RBRACK)
             return TypeNode('list', [inner])
-        if self.match(TT.REC):
-            self.adv()
-            self.expect(TT.LBRACE)
-            while not self.match(TT.RBRACE):
-                self.expect(TT.IDENT)
-                self.expect(TT.COLON)
-                self.parse_type()
-                if self.match(TT.COMMA): self.adv()
-            self.expect(TT.RBRACE)
-            return TypeNode('record', [])
         if self.match(TT.LBRACE):
             # {K: V} map type  |  {field: T, ...} anonymous record (multi-field)
             self.adv()
@@ -149,12 +139,9 @@ class Parser:
         while not self.match(TT.EOF):
             if self.match(TT.USE):
                 uses.extend(self.skip_use())
-            elif self.match(TT.REC):
-                recs.append(self.parse_rec())
             elif self.match(TT.IDENT):
-                next_tok = self.toks[self.i + 1] if self.i + 1 < len(self.toks) else None
-                if (self.cur().v in ('rec', 'struct') and next_tok is not None and next_tok.t == TT.IDENT and self.i + 2 < len(self.toks) and self.toks[self.i + 2].t == TT.LBRACE) or (next_tok is not None and next_tok.t == TT.LBRACE):
-                    recs.append(self.parse_rec())
+                if self._record_decl_ahead():
+                    recs.append(self.parse_record_decl())
                 else:
                     top_stmts.append(('expr', self.parse_expr()))
                     if self.match(TT.SEMI): self.adv()
@@ -175,13 +162,8 @@ class Parser:
                         methods.append(decl)
                     else:
                         fs.append(decl)
-                elif self.match(TT.REC) or (self.match(TT.IDENT) and self.cur().v in ('rec', 'struct')):
-                    decl = self.parse_rec()
-                    decl.public = True
-                    recs.append(decl)
-                elif self.match(TT.IDENT) and self.i + 1 < len(self.toks) and self.toks[self.i + 1].t == TT.LBRACE:
-                    # pub Point { ... } sugar
-                    decl = self.parse_rec()
+                elif self.match(TT.IDENT) and self._record_decl_ahead():
+                    decl = self.parse_record_decl()
                     decl.public = True
                     recs.append(decl)
                 elif self.match(TT.FIX):
@@ -196,7 +178,7 @@ class Parser:
                     fixes.append(FixDecl(name, val, typ, public=True))
                     if self.match(TT.SEMI): self.adv()
                 else:
-                    raise SyntaxError("expected fn, rec, or fix after pub")
+                    raise SyntaxError("expected fn, record declaration, or fix after pub")
             elif self.match(TT.ASYNC_LOOP):
                 self.adv()
                 if not self.match(TT.FN):
@@ -848,18 +830,27 @@ class Parser:
         self.parse_type()
         if self.match(TT.SEMI): self.adv()
 
-    def parse_rec(self):
-        if self.match(TT.REC):
-            self.adv()
-            name = self.expect(TT.IDENT).v
-        elif self.match(TT.IDENT):
-            tok = self.adv()
-            if tok.v in ('rec', 'struct'):
-                name = self.expect(TT.IDENT).v
-            else:
-                name = tok.v
-        else:
-            raise SyntaxError(f"expected record name at {self.cur().line}:{self.cur().col}")
+    def _record_decl_ahead(self):
+        if not self.match(TT.IDENT):
+            return False
+        j = self.i + 1
+        if j < len(self.toks) and self.toks[j].t == TT.LBRACE:
+            return True
+        if j >= len(self.toks) or self.toks[j].t != TT.LBRACK:
+            return False
+        depth = 0
+        while j < len(self.toks):
+            if self.toks[j].t == TT.LBRACK:
+                depth += 1
+            elif self.toks[j].t == TT.RBRACK:
+                depth -= 1
+                if depth == 0:
+                    return j + 1 < len(self.toks) and self.toks[j + 1].t == TT.LBRACE
+            j += 1
+        return False
+
+    def parse_record_decl(self):
+        name = self.expect(TT.IDENT).v
         type_params, type_param_bounds = self.parse_type_params()
         self.expect(TT.LBRACE)
         fields = []

@@ -14,7 +14,7 @@ tr Show[T] {
   fn str() -> str
 }
 
-rec Point {
+Point {
   x: long,
   y: long
 }
@@ -23,7 +23,7 @@ tr Printable {
   fn print() -> str
 }
 
-rec Point3D {
+Point3D {
   x: long,
   y: long,
   z: long

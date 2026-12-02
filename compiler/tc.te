@@ -6,20 +6,20 @@
 // Env fallback: TERSE_SOURCE, TERSE_OUTPUT, TERSE_OUT (default ~/.terse/out)
 //
 // Implements enough of the dialect this file uses:
-//   rec (hardcoded Token/Param/Function/Node/ParseState in runtime),
+//   records (hardcoded Token/Param/Function/Node/ParseState in runtime),
 //   fn/go, var, if/else, lp, field access, record literals,
 //   lists push/len/index, strings +/len/substr/index,
 //   pr, io.in, io.out, env / env set, gcc.compile
 
 use std.io
 
-rec Token { kind: long, text: str }
-rec Param { name: str, typ: str }
-rec Function { name: str, params: [Param], return_type: str, root: long, is_public: bool }
-rec Node { kind: long, text: str, left: long, right: long, extra: long, typ: str }
-rec Binding { name: str, typ: str }
+Token { kind: long, text: str }
+Param { name: str, typ: str }
+Function { name: str, params: [Param], return_type: str, root: long, is_public: bool }
+Node { kind: long, text: str, left: long, right: long, extra: long, typ: str }
+Binding { name: str, typ: str }
 
-rec ParseState {
+ParseState {
   tokens: [Token],
   nodes: [Node],
   pos: long,
@@ -58,7 +58,7 @@ fn starts_kw(source: str, pos: long, word: str) -> bool {
   ok
 }
 
-rec ScanState { tokens: [Token], pos: long }
+ScanState { tokens: [Token], pos: long }
 
 fn scan_skip_line(s: ScanState, source: str) -> ScanState {
   lp s.pos < len(source) && source[s.pos] != 10 { s.pos = s.pos + 1 }
@@ -103,7 +103,6 @@ fn scan_try_kw(s: ScanState, source: str) -> ScanState {
   if hit == false && starts_kw(source, s.pos, "val") { s = scan_kw(s, "val", 51); hit = true }
   if hit == false && starts_kw(source, s.pos, "ret") { s = scan_kw(s, "ret", 52); hit = true }
   if hit == false && starts_kw(source, s.pos, "lp") { s = scan_kw(s, "lp", 53); hit = true }
-  if hit == false && starts_kw(source, s.pos, "rec") { s = scan_kw(s, "rec", 54); hit = true }
   if hit == false && starts_kw(source, s.pos, "use") { s = scan_skip_line(s, source); hit = true }
   if hit == false && starts_kw(source, s.pos, "long") { s = scan_kw(s, "long", 38); hit = true }
   if hit == false && starts_kw(source, s.pos, "str") { s = scan_kw(s, "str", 55); hit = true }
@@ -584,8 +583,7 @@ fn parse_block(state: ParseState) -> ParseState {
   state
 }
 
-fn skip_rec(state: ParseState) -> ParseState {
-  state = bump(state)
+fn skip_record_decl(state: ParseState) -> ParseState {
   if ck(state) == 1 { state = bump(state) }
   if ck(state) == 29 {
     state = bump(state)
@@ -687,12 +685,21 @@ fn parse_fn(state: ParseState) -> ParseState {
 fn parse_program(state: ParseState) -> ParseState {
   lp ck(state) != 0 && state.valid {
     if ck(state) == 56 {
-      // pub — visibility ignored in minimal native; next token is fn/rec/...
+      // pub — visibility ignored in minimal native.
       state = bump(state)
+      if ck(state) == 1 && state.pos + 1 < len(state.tokens) &&
+          state.tokens[state.pos + 1].kind == 29 {
+        state = skip_record_decl(state)
+      } else if ck(state) == 22 {
+        state = parse_fn(state)
+      } else {
+        state.valid = false
+      }
     } else if ck(state) == 22 {
       state = parse_fn(state)
-    } else if ck(state) == 54 {
-      state = skip_rec(state)
+    } else if ck(state) == 1 && state.pos + 1 < len(state.tokens) &&
+        state.tokens[state.pos + 1].kind == 29 {
+      state = skip_record_decl(state)
     } else if ck(state) == 23 {
       state = bump(state)
       if ck(state) == 29 { state = bump(state) }

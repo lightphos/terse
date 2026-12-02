@@ -15,7 +15,7 @@ The repo is at a meaningful working baseline: the host compiler is active, the u
 - Core syntax: `val`/`var`/`fix`, `fn`, `go`, `if`/`else`, ternary `? :`, `lp` (C-style + for-in), `brk`/`skip`
 - Types: `long`, `int`, `short`, `char`, `byte`, `flt`, `dbl`, `bool`, `str`
 - Width-accurate lists: `[int]`, `[dbl]`, `[str]`, … + concat/push/`len`
-- Records (`rec`), enums (`en`, public by default), traits (`tr`, limited)
+- Records, enums (`en`, public by default), traits (`tr`, limited)
 - Pattern-based `if` arms, modules (`use`/`pub`), parallel `tst/` ↔ `src/`
 - `std.str`, `std.io`, `std.tst` (`eq` / `ne`)
 - Hard diagnostics: unknown name/function, type mismatch (abort before gcc)
@@ -117,7 +117,7 @@ No silent expansion of std without a SPEC/BNF note.
 
 ### 2.0 Generics phase 1–2  **Done (host)**
 - `fn f[T](...)` + monomorphize; infer or `f[long](...)`
-- `rec Box[T]`, `en Opt[T]` + monomorphize (`Box[long] {…}`, `Opt[long].Some(…)`)
+- `Box[T]` records, `en Opt[T]` + monomorphize (`Box[long] {…}`, `Opt[long].Some(…)`)
 - Examples: `src/generic_demo.te`, `src/generic_rec_en.te`
 - T1 parametric `tr Eq[T]` parse + structural sat after subst **Done**
 - T2 generic trait bounds are supported: `fn same[T: Eq](a: T, b: T)` **Done**
@@ -137,7 +137,7 @@ No silent expansion of std without a SPEC/BNF note.
 - **`tc.te`:** low priority; native already prints `TC_GCC_ERROR`. Improve only if users compile primarily with `tc`
 
 ### 2.3 Public API defaults review  **Done (host)**
-- Confirmed: `en` public; `fn`/`rec`/`tr`/`fix` private unless `pub` (`pub fix` to export)
+- Confirmed: `en` public; `fn`/records/`tr`/`fix` private unless `pub` (`pub fix` to export)
 - SPEC §4 quick reference + tests may call non-pub from parallel `src/`
 - Example CLI story: `src/cli_story.te` (`arg` / `env` / `fmt`)
 - **`tc.te`:** update module export filtering when native gains real `use`/`pub` (see §3.3)
@@ -193,7 +193,7 @@ Update **`tc.te`** at these milestones:
 [ ] T4  When maps are required under native: Map_* runtime + put/get/keys
 [ ] T5  When multi-file programs must compile under native: minimal use resolver
         (single search path is enough at first)
-[ ] T6  When en/rec are required under native: tags + field access emit only
+[ ] T6  When enums/records are required under native: tags + field access emit only
         (no need for full host pattern exhaustiveness)
 [x] T7  Smaller native emit (mitigations)
         - Double-emit fixed for strcmp / +

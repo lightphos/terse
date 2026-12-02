@@ -1,7 +1,7 @@
-// Generic rec + en (monomorphized)
+// Generic record + en (monomorphized)
 //   python3 compiler/tersec.py build src/generic_rec_en.te -o out/generic_rec_en
 
-rec Box[T] {
+Box[T] {
   value: T
 }
 

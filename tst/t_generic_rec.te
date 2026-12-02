@@ -1,6 +1,6 @@
 use std.tst
 
-rec Box[T] {
+Box[T] {
   value: T
 }
 

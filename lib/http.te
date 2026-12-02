@@ -14,14 +14,14 @@ en Status {
   server_error = 500
 }
 
-pub rec Req {
+pub Req {
   method: str,
   path: str,
   query: str,
   body: str
 }
 
-pub rec Res {
+pub Res {
   status: Status,
   body: str,
   ctype: str

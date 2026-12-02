@@ -320,15 +320,18 @@ class TestTuples(unittest.TestCase):
 
 
 class TestRecords(unittest.TestCase):
-    def test_rec(self):
+    def test_bare_record_declaration(self):
         src = textwrap.dedent("""\
-            rec Point { x: long, y: long }
+            Point { x: long, y: long }
             go {
               val p = Point { x: 3, y: 4 }
               p.x + p.y
             }
         """)
         assert_result(self, src, "7")
+
+    def test_rec_is_an_identifier_not_a_keyword(self):
+        assert_result(self, "go { val rec = 1; rec }", "1")
 
     def test_method(self):
         src = textwrap.dedent("""\

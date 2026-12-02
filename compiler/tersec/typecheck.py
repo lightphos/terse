@@ -929,10 +929,10 @@ class TypeChecker:
         if isinstance(e, IfExpr):
             self.check(e.cond)
             if e.els is None:
-                return self.check(e.then)
+                return self.check(e.then, value_used=value_used)
             if not value_used:
-                then_type = self.check(e.then)
-                self.check(e.els)
+                then_type = self.check(e.then, value_used=False)
+                self.check(e.els, value_used=False)
                 return then_type
             return self._check_alternative_types(e.then, e.els, 'if')
         if isinstance(e, TernaryExpr):
@@ -950,7 +950,7 @@ class TypeChecker:
                 else:
                     self.check(e.init)
             self.check(e.cond)
-            self.check(e.body)
+            self.check(e.body, value_used=False)
             if e.post is not None:
                 self.check(e.post)
             self.env = old_env
@@ -967,7 +967,7 @@ class TypeChecker:
                 et = 'long'
             old = self.env.get(e.var)
             self.env[e.var] = et
-            self.check(e.body)
+            self.check(e.body, value_used=False)
             if old is not None: self.env[e.var] = old
             else: self.env.pop(e.var, None)
             return 'long'
@@ -997,7 +997,7 @@ class TypeChecker:
                 t = vt
             old = self.env.get(e.name)
             self.env[e.name] = t
-            r = self.check(e.body)
+            r = self.check(e.body, value_used=value_used)
             if old is not None: self.env[e.name] = old
             else: self.env.pop(e.name, None)
             return r
@@ -1054,7 +1054,8 @@ class TypeChecker:
 
         if isinstance(e, Block):
             t = 'long'
-            for s in e.stmts: t = self.check(s)
+            for i, stmt in enumerate(e.stmts):
+                t = self.check(stmt, value_used=value_used and i == len(e.stmts) - 1)
             return t
         if isinstance(e, TrapExpr):
             self.check(e.expr)
