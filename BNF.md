@@ -150,7 +150,6 @@
                   | <record-literal>
                   | <lambda-expr>
                   | <if-expr>
-                  | <match-expr>
                   | <loop-expr>
                   | <block-expr>
                   | <ret-expr>
@@ -176,8 +175,6 @@
 (* Match-style if when body contains => arms.
    Catch-all: "_ => expr" or trailing else block. *)
 
-<match-expr>    ::= "match" <expr> "{" { <match-arm> } "}"
-
 <match-arm>     ::= <pattern> [ "if" <expr> ] "=>" <expr>
 
 <pattern>       ::= "_"
@@ -202,7 +199,6 @@
                   | "lp" IDENT "=" <expr> ";" <expr> ";" [ <expr> ] <block-expr>
                   | "lp" <binding> ";" [ <expr> ] ";" [ <expr> ] <block-expr>
                   | "lp" <expr> <block-expr>
-                  | "while" <expr> <block-expr>
 
 <ret-expr>      ::= "ret" [ <expr> ]
 
