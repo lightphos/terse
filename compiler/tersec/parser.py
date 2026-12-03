@@ -9,7 +9,7 @@ from .ast import (
     RetExpr, JumpExpr, Lambda, LoopExpr, ForInExpr, AssignExpr,
     Block, ListLit, MapLit, Index, SliceExpr, FnDecl, TrapExpr, TupleLit, TupleLetExpr,
     RecDecl, TraitDecl, MethodDecl, UseDecl, RecordLit, EnumVariantDecl,
-    EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern,
+    EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern, SpreadExpr,
     EnumVariant, RecordPattern, TuplePattern, ListPattern, MatchArm, MatchExpr,
     Program, TypeAlias,
 )
@@ -535,7 +535,11 @@ class Parser:
         self.expect(TT.LBRACK)
         items = []
         while not self.match(TT.RBRACK):
-            items.append(self.parse_expr())
+            if self.match(TT.SPREAD):
+                spread = self.adv()
+                items.append(SpreadExpr(self.parse_expr(), line=spread.line, col=spread.col))
+            else:
+                items.append(self.parse_expr())
             if self.match(TT.COMMA): self.adv()
         self.expect(TT.RBRACK)
         return ListLit(items)

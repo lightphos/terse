@@ -147,6 +147,7 @@
                   | "(" <expr> ")"
                   | "(" <expr> "," <expr> { "," <expr> } [ "," ] ")"
                   | "[" [ <expr> { "," <expr> } [ "," ] ] "]"
+                  (* list elements may be "<expr>" or "...<expr>" where spread expr is a list *)
                   | <map-literal>
                   | <record-literal>
                   | <lambda-expr>

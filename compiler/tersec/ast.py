@@ -189,6 +189,12 @@ class Block(Expr):
 class ListLit(Expr):
     items: List[Expr]
 
+@dataclass
+class SpreadExpr(Expr):
+    value: Expr
+    line: int = 0
+    col: int = 0
+
 
 @dataclass
 class MapLit(Expr):

@@ -575,6 +575,51 @@ class TestStringsLists(unittest.TestCase):
             ["1", "one", "false"],
         )
 
+    def test_list_spread_literal(self):
+        src = textwrap.dedent("""\
+            go {
+              val a = [10, 20]
+              val xs = [0, ...a, 30]
+              pr(len(xs))
+              pr(xs[0])
+              pr(xs[2])
+              pr(xs[3])
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["4", "0", "20", "30"],
+        )
+
+    def test_list_spread_rejects_non_list_and_mixed_types(self):
+        cases = (
+            ('go { val xs = [1, ...42, 2] }', "spread expects a list"),
+            ('go { val xs = [1, ...["two"], 2] }', "list element"),
+        )
+        for src, expected in cases:
+            _, code, log = compile_src(src)
+            self.assertNotEqual(code, 0)
+            self.assertIn(expected, log)
+
+    def test_named_filter_predicate(self):
+        src = textwrap.dedent("""\
+            fn keep(n: long) -> bool = n > 2
+            go {
+              val xs = [1, 2, 3, 4]
+              val kept = fltr(xs, keep)
+              pr(len(kept))
+              pr(kept[0])
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["2", "3"],
+        )
+
     def test_first_last_empty_abort(self):
         for helper in ("first", "last"):
             bin_path, code, log = compile_src(

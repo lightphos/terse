@@ -89,3 +89,26 @@ fn t_slice_clamps_and_map_remove() {
   tst.eq(has(m, "a"), false)
   tst.eq(m["b"], 2)
 }
+
+fn keep(n: long) -> bool = n > 2
+
+fn t_spread_named_filter_and_str_map_remove() {
+  val a = [10, 20]
+  val xs = [0, ...a, 30]
+  tst.eq(len(xs), 4)
+  tst.eq(xs[2], 20)
+  tst.eq(xs[3], 30)
+
+  val nums = [1, 2, 3, 4]
+  val kept = fltr(nums, keep)
+  tst.eq(len(kept), 2)
+  tst.eq(kept[0], 3)
+
+  var words: {str: str} = {:}
+  words["a"] = "one"
+  words["b"] = "two"
+  words = rmv(words, "b")
+  tst.eq(len(words), 1)
+  tst.eq(words["a"], "one")
+  tst.eq(has(words, "b"), false)
+}

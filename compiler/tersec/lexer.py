@@ -74,6 +74,7 @@ class TT(Enum):
     PR = auto()
     NPR = auto()
     DRAIN = auto()
+    SPREAD = auto()
 
 
 KW = {
@@ -182,6 +183,11 @@ class Lexer:
                 self.toks.append(self.string())
             elif c.isalpha() or c == '_':
                 self.toks.append(self.ident())
+            elif c == '.' and self.p(1) == '.' and self.p(2) == '.':
+                self.adv()
+                self.adv()
+                self.adv()
+                self.toks.append(Tok(TT.SPREAD, '...', ln, cl))
             elif c == '-' and self.p(1) == '>':
                 self.adv()
                 self.adv()

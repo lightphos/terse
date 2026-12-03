@@ -11,7 +11,7 @@ from .ast import (
     RetExpr, JumpExpr, Lambda, LoopExpr, ForInExpr, AssignExpr,
     Block, ListLit, MapLit, Index, SliceExpr, FnDecl, TrapExpr, TupleLit, TupleLetExpr,
     RecDecl, TraitDecl, MethodDecl, UseDecl, RecordLit, EnumVariantDecl,
-    EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern,
+    EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern, SpreadExpr,
     EnumVariant, RecordPattern, TuplePattern, ListPattern, MatchArm, MatchExpr,
     Program,
 )
@@ -432,7 +432,14 @@ class CodeGen:
             return tuple_type
         if isinstance(e, ListLit):
             if e.items:
-                return 'list_' + self.expr_type(e.items[0]) if self.expr_type(e.items[0]) != 'long' else 'list'
+                first = next((item for item in e.items if not isinstance(item, SpreadExpr)), None)
+                if first is None:
+                    spread = next((item for item in e.items if isinstance(item, SpreadExpr)), None)
+                    if spread is not None:
+                        return self.expr_type(spread.value)
+                if first is not None:
+                    ft = self.expr_type(first)
+                    return 'list_' + ft if ft != 'long' else 'list'
             return 'list'
         if isinstance(e, Call) and isinstance(e.func, Var):
             n = e.func.name
@@ -708,7 +715,34 @@ class CodeGen:
             if expected_type and expected_type.startswith('list_'):
                 element_type = expected_type[5:]
             elif e.items:
-                element_type = self.expr_type(e.items[0])
+                first = next((item for item in e.items if not isinstance(item, SpreadExpr)), None)
+                if first is not None:
+                    element_type = self.expr_type(first)
+            if any(isinstance(item, SpreadExpr) for item in e.items):
+                if element_type is None:
+                    for item in e.items:
+                        if isinstance(item, SpreadExpr):
+                            spread_type = self.expr_type(item.value)
+                            if isinstance(spread_type, str) and spread_type.startswith('list_'):
+                                element_type = spread_type[5:]
+                                break
+                if element_type is None:
+                    element_type = 'long'
+                suffix = self.rt_num(element_type)
+                c_list = f"List_{suffix}"
+                parts = [f"{c_list} {tmp} = list_new_{suffix}(0)"]
+                for item in e.items:
+                    if isinstance(item, SpreadExpr):
+                        spread, spread_type = self.gen_expr(item.value)
+                        spread_suffix = self.rt_num(spread_type[5:] if spread_type.startswith('list_') else element_type)
+                        parts.append(f"{tmp} = list_concat_{spread_suffix}({tmp}, {spread})")
+                    else:
+                        value, value_type = self.gen_expr(item, element_type)
+                        if element_type in ('int', 'i16', 'chr', 'u32', 'u16', 'char') and value_type == 'long':
+                            value = f"({self.c_type(element_type)})({value})"
+                        parts.append(f"{tmp} = list_push_{suffix}({tmp}, {value})")
+                parts.append(tmp)
+                return "({ " + "; ".join(parts) + "; })", f"list_{element_type}"
             width_elems = ('long', 'int', 'chr', 'byte', 'flt', 'dbl', 'bool')
             if element_type == 'str' or expected_type == 'list_str':
                 parts = [f"List_str {tmp} = list_new_str({n})"]

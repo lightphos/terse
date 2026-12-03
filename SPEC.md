@@ -514,6 +514,15 @@ Slices use half-open ranges and clamp endpoints to the list length.
 `find` returns `-1` when no exact match exists. `count` counts exact matches.
 `fltr` evaluates a predicate for each element and returns a new list.
 
+List spread:
+
+```terse
+val a = [10, 20]
+val xs = [0, ...a, 30]
+```
+
+Spread elements must be lists with a compatible element type.
+
 Map removal:
 
 ```terse

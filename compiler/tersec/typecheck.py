@@ -10,7 +10,7 @@ from .ast import (
     RetExpr, JumpExpr, Lambda, LoopExpr, ForInExpr, AssignExpr,
     Block, ListLit, MapLit, Index, SliceExpr, FnDecl, TrapExpr, TupleLit, TupleLetExpr,
     RecDecl, TraitDecl, MethodDecl, UseDecl, RecordLit, EnumVariantDecl,
-    EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern,
+    EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern, SpreadExpr,
     EnumVariant, RecordPattern, TuplePattern, ListPattern, MatchArm, MatchExpr,
     Program,
 )
@@ -484,13 +484,29 @@ class TypeChecker:
         if isinstance(e, IntLit): return 'long'
         if isinstance(e, BoolLit): return 'bool'
         if isinstance(e, StrLit): return 'str'
+        if isinstance(e, SpreadExpr):
+            return self.check(e.value)
         if isinstance(e, TupleLit):
             e.inferred_type = 'tuple__' + '__'.join(
                 _norm_type_name(self.check(item)) for item in e.items
             )
             return e.inferred_type
         if isinstance(e, ListLit):
-            item_types = [self.check(it) for it in e.items]
+            item_types = []
+            for item in e.items:
+                if isinstance(item, SpreadExpr):
+                    spread_type = self.check(item.value)
+                    if not isinstance(spread_type, str) or not spread_type.startswith('list_'):
+                        self.errors.append(
+                            self._located(
+                                *self._node_location(item),
+                                f"type error: spread expects a list, got '{spread_type}'"
+                            )
+                        )
+                    else:
+                        item_types.append(spread_type[5:])
+                else:
+                    item_types.append(self.check(item))
             expected_element = (
                 expected_type[5:]
                 if isinstance(expected_type, str) and expected_type.startswith('list_')
