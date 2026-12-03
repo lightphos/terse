@@ -281,6 +281,9 @@ def _load_source_modules(program, source_path):
                     export_enums = list(child.enums) if _is_test_source(source_path) else [
                         e for e in child.enums if getattr(e, 'public', True)
                     ]
+                    export_aliases = list(getattr(child, 'aliases', []) or []) if _is_test_source(source_path) else [
+                        a for a in getattr(child, 'aliases', []) or [] if getattr(a, 'public', False)
+                    ]
                     if not child.funcs and not child.recs and not child.enums:
                         # Comment-only stub — try next candidate / builtin
                         loading.discard(module_file)
@@ -293,13 +296,14 @@ def _load_source_modules(program, source_path):
                         'methods': export_methods,
                         'sigs': list(child.sigs),
                         'enums': export_enums,
+                        'aliases': export_aliases,
                         'builtin': False,
                     }
                     cache[module_file] = bundle
                     loading.discard(module_file)
                     return bundle
             # Built-in std surface (no .te file): empty exports; calls handled in codegen
-            return {'functions': [], 'exports': {}, 'fixes': [], 'recs': [], 'methods': [], 'sigs': [], 'enums': [], 'builtin': True}
+            return {'functions': [], 'exports': {}, 'fixes': [], 'recs': [], 'methods': [], 'sigs': [], 'enums': [], 'aliases': [], 'builtin': True}
         relative = use.path.replace('.', os.sep).replace('/', os.sep)
         if relative.endswith('.te'):
             relative = relative[:-3]
@@ -411,6 +415,13 @@ def _load_source_modules(program, source_path):
                 functions_by_name[function.name] = function
 
         prefix = re.sub(r'\W', '_', os.path.relpath(module_file, module_root)[:-3])
+        if _is_test_source(source_path):
+            export_aliases = list(getattr(child, 'aliases', []) or [])
+        else:
+            export_aliases = [
+                alias for alias in getattr(child, 'aliases', []) or []
+                if getattr(alias, 'public', False)
+            ]
         # From tst/t_*.te, allow non-pub symbols of the module under test
         if _is_test_source(source_path):
             public_functions = {function.name for function in child.funcs}
@@ -491,6 +502,7 @@ def _load_source_modules(program, source_path):
             'methods': export_methods,
             'sigs': export_sigs,
             'enums': export_enums,
+            'aliases': export_aliases,
         }
         cache[module_file] = bundle
         loading.remove(module_file)
@@ -504,6 +516,7 @@ def _load_source_modules(program, source_path):
     imported_methods = []
     imported_sigs = []
     imported_enums = []
+    imported_aliases = []
     for use in program.uses:
         if use.path.startswith('std.'):
             builtin = use.path.split('.')[-1]
@@ -555,6 +568,8 @@ def _load_source_modules(program, source_path):
             imported_sigs.append(sg)
         for en in module.get('enums') or []:
             imported_enums.append(en)
+        for alias in module.get('aliases') or []:
+            imported_aliases.append(alias)
 
     for function in program.funcs:
         function.body = _rewrite_module_expr(function.body, imported_symbols, namespaces)
@@ -591,6 +606,11 @@ def _load_source_modules(program, source_path):
         if en.name not in existing_enums:
             program.enums.append(en)
             existing_enums.add(en.name)
+    existing_aliases = {a.name for a in getattr(program, 'aliases', []) or []}
+    for alias in imported_aliases:
+        if alias.name not in existing_aliases:
+            program.aliases.append(alias)
+            existing_aliases.add(alias.name)
     return program
 
 

@@ -69,6 +69,8 @@ class TypeChecker:
     def _type_name(self, t):
         if t is None:
             return 'long'
+        if getattr(t, 'name', None) in _TYPE_ALIASES:
+            return _norm_type_name(t)
         if t.name == 'list' and t.args:
             return f"list_{self._type_name(t.args[0])}"
         return t.name
@@ -215,7 +217,7 @@ class TypeChecker:
         self.fixes = {}
         for c in getattr(prog, 'fixes', []) or []:
             if c.typ is not None:
-                self.fixes[c.name] = c.typ.name
+                self.fixes[c.name] = self._declared_type_name(c.typ)
             else:
                 self.fixes[c.name] = self.check(c.value)
         self.overloads = {}
@@ -298,6 +300,8 @@ class TypeChecker:
     def _declared_type_name(self, typ) -> str:
         if typ is None:
             return 'long'
+        if getattr(typ, 'name', None) in _TYPE_ALIASES:
+            return _norm_type_name(typ)
         if typ.name == 'list' and typ.args:
             return f"list_{self._declared_type_name(typ.args[0])}"
         if typ.name in self.generic_traits:

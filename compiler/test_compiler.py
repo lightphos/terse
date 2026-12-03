@@ -850,6 +850,64 @@ class TestTypeAliases(unittest.TestCase):
             r":1:\d+: type error: unknown type 'NoSuchType' in type alias 'MissingType'"
         )
 
+    def test_duplicate_alias_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            type Count = long
+            type Count = str
+            go 0
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":2:\d+: type error: duplicate type alias 'Count'"
+        )
+
+    def test_alias_in_record_tuple_map_and_fix(self):
+        src = textwrap.dedent("""\
+            type Count = long
+            type Pair = (Count, str)
+            type Counts = {str: Count}
+            fix LIMIT: Count = 7
+            PairRecord { value: Count }
+            fn make() -> PairRecord { PairRecord { value: LIMIT } }
+            go {
+              val pair: Pair = (3, "ok")
+              var counts: Counts = {:}
+              counts["a"] = 3
+              val first, second = pair
+              make().value + counts["a"] + first
+            }
+        """)
+        assert_result(self, src, "13")
+
+    def test_pub_alias_import(self):
+        with tempfile.TemporaryDirectory(prefix="terse_alias_module_") as tmp:
+            tst_dir = os.path.join(tmp, "tst")
+            os.makedirs(tst_dir)
+            module_path = os.path.join(tst_dir, "aliasmod.te")
+            test_path = os.path.join(tst_dir, "t_aliasmod.te")
+            with open(module_path, "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent("""\
+                    pub type Count = long
+                    pub fn add_one(value: Count) -> Count = value + 1
+                """))
+            with open(test_path, "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent("""\
+                    use aliasmod
+                    go pr(add_one(41))
+                """))
+            out = os.path.join(tmp, "t_aliasmod")
+            build = subprocess.run(
+                [sys.executable, TERSEC, "build", test_path, "-o", out],
+                capture_output=True,
+                text=True,
+                cwd=ROOT,
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            rc, output, err = run_bin(out)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(output.strip(), "42")
+
 
 class TestEnums(unittest.TestCase):
     def test_option_pattern(self):

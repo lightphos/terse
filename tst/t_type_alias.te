@@ -3,8 +3,18 @@ use std.tst
 type Count = long
 type Names = [str]
 type Total = Count
+type Pair = (Count, str)
+type Counts = {str: Count}
+
+fix LIMIT: Count = 7
+
+CountRecord { value: Count }
 
 fn increment(value: Count) -> Total = value + 1
+
+fn make_record() -> CountRecord {
+  CountRecord { value: LIMIT }
+}
 
 fn t_alias_binding_parameter_and_return() {
   val count: Count = increment(41)
@@ -16,4 +26,16 @@ fn t_alias_typed_list() {
   tst.eq(len(names), 2)
   tst.eq(names[0], "a")
   tst.eq(names[1], "b")
+}
+
+fn t_alias_tuple_map_record_and_fix() {
+  val pair: Pair = (3, "ok")
+  var counts: Counts = {:}
+  counts["a"] = 3
+
+  val first, second = pair
+  tst.eq(first, 3)
+  tst.eq(second, "ok")
+  tst.eq(counts["a"], 3)
+  tst.eq(make_record().value, LIMIT)
 }
