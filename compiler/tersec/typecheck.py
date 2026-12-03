@@ -140,6 +140,46 @@ class TypeChecker:
 
     def check_program(self, prog):
         self.prog = prog
+        _TYPE_ALIASES.clear()
+        for alias in getattr(prog, 'aliases', []) or []:
+            if alias.name in _TYPE_ALIASES:
+                self.errors.append(
+                    self._located(
+                        alias.line, alias.col,
+                        f"type error: duplicate type alias '{alias.name}'"
+                    )
+                )
+            else:
+                _TYPE_ALIASES[alias.name] = alias.typ
+
+        def resolve_alias(name, stack):
+            if name in stack:
+                alias = next(
+                    (item for item in getattr(prog, 'aliases', []) or [] if item.name == name),
+                    None,
+                )
+                if alias is not None:
+                    self.errors.append(
+                        self._located(
+                            alias.line, alias.col,
+                            f"type error: cyclic type alias '{name}'"
+                        )
+                    )
+                return
+            typ = _TYPE_ALIASES.get(name)
+            if typ is None:
+                return
+            target_name = getattr(typ, 'name', None)
+            if target_name in _TYPE_ALIASES:
+                resolve_alias(target_name, stack | {name})
+            for arg in getattr(typ, 'args', []) or []:
+                arg_name = getattr(arg, 'name', None)
+                if arg_name in _TYPE_ALIASES:
+                    resolve_alias(arg_name, stack | {name})
+
+        for alias in getattr(prog, 'aliases', []) or []:
+            resolve_alias(alias.name, set())
+
         self.compute_satisfaction(prog)
         self.recs = {}
         self.generic_recs = {}
@@ -155,6 +195,23 @@ class TypeChecker:
                 self.generic_enums[e.name] = e
             else:
                 self.enums[e.name] = {v.name: [self._type_name(t) for t in v.fields] for v in e.variants}
+        known_types = {
+            'bool', 'str', 'chr', 'byte', 'int', 'long', 'flt', 'dbl',
+            'unit', 'fn', 'list', 'map', 'tuple',
+        } | set(self.recs) | set(self.enums) | set(self.sigs)
+        for alias in getattr(prog, 'aliases', []) or []:
+            def validate_alias_type(typ):
+                name = getattr(typ, 'name', None)
+                if name not in known_types and name not in _TYPE_ALIASES:
+                    self.errors.append(
+                        self._located(
+                            alias.line, alias.col,
+                            f"type error: unknown type '{name}' in type alias '{alias.name}'"
+                        )
+                    )
+                for arg in getattr(typ, 'args', []) or []:
+                    validate_alias_type(arg)
+            validate_alias_type(alias.typ)
         self.fixes = {}
         for c in getattr(prog, 'fixes', []) or []:
             if c.typ is not None:

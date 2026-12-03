@@ -32,7 +32,7 @@ _RUNTIME_SUFFIX = {
     'dbl': 'f64',
 }
 
-# No aliases — empty. Kept as dict so call sites using .get still work.
+# Non-generic type aliases declared by the current source program.
 _TYPE_ALIASES = {}
 
 
@@ -75,20 +75,33 @@ def _fn_type_tag(t) -> str:
 
 def _norm_type_name(t) -> str:
     """Normalize a TypeNode or type name string for overload matching."""
+    return _norm_type_name_seen(t, set())
+
+
+def _norm_type_name_seen(t, seen) -> str:
     if t is None:
         return 'long'
     if isinstance(t, str):
         name = t
+        if name in _TYPE_ALIASES:
+            if name in seen:
+                return name
+            target = _TYPE_ALIASES[name]
+            return _norm_type_name_seen(target, seen | {name})
     else:
         name = getattr(t, 'name', None) or 'long'
         args = getattr(t, 'args', None) or []
+        if name in _TYPE_ALIASES:
+            if name in seen:
+                return name
+            return _norm_type_name_seen(_TYPE_ALIASES[name], seen | {name})
         if name in ('list', 'List') and args:
-            inner = _norm_type_name(args[0])
+            inner = _norm_type_name_seen(args[0], seen)
             return 'list_str' if inner == 'str' else f'list_{inner}'
         if name == 'map' and len(args) >= 2:
-            return f"map_{_norm_type_name(args[0])}_{_norm_type_name(args[1])}"
+            return f"map_{_norm_type_name_seen(args[0], seen)}_{_norm_type_name_seen(args[1], seen)}"
         if name == 'tuple':
-            return 'tuple__' + '__'.join(_norm_type_name(arg) for arg in args)
+            return 'tuple__' + '__'.join(_norm_type_name_seen(arg, seen) for arg in args)
     return name
 
 

@@ -320,6 +320,13 @@ class CodeGen:
     def type_name(self, typ):
         if typ is None:
             return 'long'
+        if typ.name in _TYPE_ALIASES:
+            resolved = _norm_type_name(typ)
+            if resolved.startswith('tuple__'):
+                items = resolved[7:].split('__') if resolved != 'tuple__' else []
+                self.tuple_types.setdefault(resolved, items)
+                return resolved
+            return resolved
         if typ.name in self.generic_traits and typ.args:
             return _mangle_generic(
                 typ.name, [_type_node_name(arg) for arg in typ.args]
@@ -368,6 +375,8 @@ class CodeGen:
 
 
     def c_type(self, t):
+        if isinstance(t, str) and t in _TYPE_ALIASES:
+            t = _norm_type_name(t)
         if isinstance(t, str) and t.startswith('tuple__'):
             return 'Terse_' + t
         if isinstance(t, str) and t.startswith('fn:'):
@@ -2335,6 +2344,9 @@ class CodeGen:
         self.emit()
 
     def generate(self, prog: Program, source_path: Optional[str] = None, as_lib: bool = False, skip_runtime: bool = False, need_tls: Optional[bool] = None) -> str:
+        _TYPE_ALIASES.clear()
+        for alias in getattr(prog, 'aliases', []) or []:
+            _TYPE_ALIASES[alias.name] = alias.typ
         self.generic_records = {
             rec.name: rec for rec in prog.recs if getattr(rec, 'type_params', None)
         }

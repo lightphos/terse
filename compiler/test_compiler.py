@@ -794,6 +794,63 @@ class TestFix(unittest.TestCase):
         assert_result(self, src, "8")
 
 
+class TestTypeAliases(unittest.TestCase):
+    def test_alias_in_binding_parameter_and_return(self):
+        src = textwrap.dedent("""\
+            type Count = long
+            fn add_one(value: Count) -> Count = value + 1
+            go {
+              val result: Count = add_one(41)
+              result
+            }
+        """)
+        assert_result(self, src, "42")
+
+    def test_alias_to_typed_list(self):
+        src = textwrap.dedent("""\
+            type Names = [str]
+            go {
+              val names: Names = ["a", "b"]
+              len(names)
+            }
+        """)
+        assert_result(self, src, "2")
+
+    def test_alias_mismatch_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            type Count = long
+            go {
+              val n: Count = "text"
+              n
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":3:\d+: type error: 'n' declared 'long' but value is 'str'"
+        )
+
+    def test_alias_cycle_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            type A = B
+            type B = A
+            go 0
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertIn("cyclic type alias", log)
+
+    def test_unknown_alias_target_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            type MissingType = NoSuchType
+            go 0
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":1:\d+: type error: unknown type 'NoSuchType' in type alias 'MissingType'"
+        )
+
+
 class TestEnums(unittest.TestCase):
     def test_option_pattern(self):
         src = textwrap.dedent("""\

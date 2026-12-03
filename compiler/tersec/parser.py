@@ -11,7 +11,7 @@ from .ast import (
     RecDecl, TraitDecl, MethodDecl, UseDecl, RecordLit, EnumVariantDecl,
     EnumDecl, FixDecl, Wildcard, LiteralPattern, BindPattern,
     EnumVariant, RecordPattern, TuplePattern, ListPattern, MatchArm, MatchExpr,
-    Program,
+    Program, TypeAlias,
 )
 
 
@@ -134,6 +134,7 @@ class Parser:
         methods = []
         uses = []
         fixes = []
+        aliases = []
         top_stmts = []
         go_body = None
         while not self.match(TT.EOF):
@@ -146,7 +147,7 @@ class Parser:
                     top_stmts.append(('expr', self.parse_expr()))
                     if self.match(TT.SEMI): self.adv()
             elif self.match(TT.TYPE):
-                self.skip_type()
+                aliases.append(self.parse_type_alias())
             elif self.match(TT.TR):
                 sigs.append(self.parse_trait())
             elif self.match(TT.PUB):
@@ -177,8 +178,10 @@ class Parser:
                     val = self.parse_expr()
                     fixes.append(FixDecl(name, val, typ, public=True))
                     if self.match(TT.SEMI): self.adv()
+                elif self.match(TT.TYPE):
+                    aliases.append(self.parse_type_alias(public=True))
                 else:
-                    raise SyntaxError("expected fn, record declaration, or fix after pub")
+                    raise SyntaxError("expected fn, record declaration, fix, or type after pub")
             elif self.match(TT.ASYNC_LOOP):
                 self.adv()
                 if not self.match(TT.FN):
@@ -237,7 +240,7 @@ class Parser:
             toplevel = go_body
         elif top_stmts:
             raise SyntaxError("program entry point required; use go { ... } or go()")
-        return Program(fs, recs, enums, sigs, methods, toplevel, uses, fixes)
+        return Program(fs, recs, enums, sigs, methods, toplevel, uses, fixes, aliases)
 
     def parse_go(self):
         if self.match(TT.GO):
@@ -823,12 +826,18 @@ class Parser:
         if self.match(TT.SEMI): self.adv()
         return uses
 
-    def skip_type(self):
+    def parse_type_alias(self, public=False):
         self.expect(TT.TYPE)
-        self.expect(TT.IDENT)
+        name_tok = self.expect(TT.IDENT)
+        if self.match(TT.LBRACK):
+            raise SyntaxError(
+                f"generic type aliases are not supported: '{name_tok.v}' "
+                f"at {name_tok.line}:{name_tok.col}"
+            )
         self.expect(TT.ASSIGN)
-        self.parse_type()
+        typ = self.parse_type()
         if self.match(TT.SEMI): self.adv()
+        return TypeAlias(name_tok.v, typ, public=public, line=name_tok.line, col=name_tok.col)
 
     def _record_decl_ahead(self):
         if not self.match(TT.IDENT):

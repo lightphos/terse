@@ -94,6 +94,21 @@ Integer types mix freely; int↔float promotes toward float. `str` does not mix 
 
 Inference is local. Annotate non-`long` parameters/returns when needed.
 
+### Type aliases
+
+Non-generic type aliases are implemented:
+
+```terse
+type Count = long
+type Names = [str]
+
+fn add_one(value: Count) -> Count = value + 1
+```
+
+Aliases may reference primitive, list, map, tuple, record, and enum types. Aliases
+may be chained, but generic aliases and cyclic aliases are rejected. `pub type`
+exports an alias with `use`.
+
 ---
 
 ## 3b. Generics (phase 1 — host)

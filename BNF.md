@@ -46,6 +46,7 @@
 (* Declarations *)
 
 <type-decl>     ::= [<vis>] "type" IDENT [ <type-params> ] "=" <type>
+                  (* host implements non-generic type aliases; generic aliases are rejected *)
 
 <record-decl>   ::= [<vis>] IDENT [ <type-params> ]
                     "{" [ <field> { "," <field> } [ "," ] ] "}"

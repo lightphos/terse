@@ -1,0 +1,19 @@
+use std.tst
+
+type Count = long
+type Names = [str]
+type Total = Count
+
+fn increment(value: Count) -> Total = value + 1
+
+fn t_alias_binding_parameter_and_return() {
+  val count: Count = increment(41)
+  tst.eq(count, 42)
+}
+
+fn t_alias_typed_list() {
+  val names: Names = ["a", "b"]
+  tst.eq(len(names), 2)
+  tst.eq(names[0], "a")
+  tst.eq(names[1], "b")
+}

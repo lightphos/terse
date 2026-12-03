@@ -287,6 +287,15 @@ class FixDecl:
     public: bool = False
 
 
+@dataclass
+class TypeAlias:
+    name: str
+    typ: TypeNode
+    public: bool = False
+    line: int = 0
+    col: int = 0
+
+
 # Pattern nodes for pattern-based if arms
 @dataclass
 class Wildcard:
@@ -349,3 +358,4 @@ class Program:
     toplevel: Optional[Expr] = None
     uses: List[UseDecl] = field(default_factory=list)
     fixes: List[FixDecl] = field(default_factory=list)
+    aliases: List[TypeAlias] = field(default_factory=list)
