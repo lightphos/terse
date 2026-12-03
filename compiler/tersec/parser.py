@@ -631,7 +631,7 @@ class Parser:
                     field = self.adv().v
                 else:
                     field = self.expect(TT.IDENT).v
-                e = Member(e, field)
+                e = Member(e, field, line=tok.line, col=tok.col)
             elif self.match(TT.LBRACE):
                 if isinstance(e, (Var, Member, Index)):
                     if (self.i + 1 < len(self.toks) and self.toks[self.i + 1].t == TT.IDENT

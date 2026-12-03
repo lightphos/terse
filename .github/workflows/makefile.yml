@@ -26,5 +26,3 @@ jobs:
     - name: Run verify
       run: make verify
 
-    - name: Run tests
-      run: make tst

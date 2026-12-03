@@ -111,6 +111,8 @@ class TupleLetExpr(Expr):
 class Member(Expr):
     obj: Expr
     field: str
+    line: int = 0
+    col: int = 0
 
 
 @dataclass

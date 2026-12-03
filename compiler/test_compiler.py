@@ -617,6 +617,20 @@ class TestErrors(unittest.TestCase):
             r":3:\d+: type error: cannot assign 'str' to 'long'"
         )
 
+    def test_unknown_record_field_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            Point { x: long }
+            go {
+              val p = Point { x: 1 }
+              p.y
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":4:\d+: unknown field 'y' on record 'Point'"
+        )
+
     def test_argument_location(self):
         _, code, log = compile_src(textwrap.dedent("""\
             fn needs_long(n: long) -> long = n

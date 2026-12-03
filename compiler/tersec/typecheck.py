@@ -523,15 +523,43 @@ class TypeChecker:
                 )
                 if method is not None:
                     return method[2]
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e),
+                        f"unknown method '{e.field}' on trait '{base}'"
+                    )
+                )
+                return 'long'
             if base in self.recs:
-                return self.recs[base].get(e.field, 'long')
+                if e.field in self.recs[base]:
+                    return self.recs[base][e.field]
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e),
+                        f"unknown field '{e.field}' on record '{base}'"
+                    )
+                )
+                return 'long'
             if base in self.enums:
                 if e.field in self.enums[base]:
                     return base
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e),
+                        f"unknown variant '{e.field}' on enum '{base}'"
+                    )
+                )
                 return 'long'
             if base in ('List', 'list') or (isinstance(base, str) and base.startswith('list_')):
                 if e.field in ('size', 'len'):
                     return 'long'
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e),
+                        f"unknown field '{e.field}' on list"
+                    )
+                )
+                return 'long'
             return 'long'
         if isinstance(e, Binary):
             lt = self.check(e.left); rt = self.check(e.right)
