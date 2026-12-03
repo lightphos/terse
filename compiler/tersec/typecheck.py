@@ -228,8 +228,8 @@ class TypeChecker:
                 self.generic_fns[f.name] = f
                 continue
             self.function_decls.setdefault(f.name, []).append(f)
-            ats = [_norm_type_name(p.typ) if p.typ else 'long' for p in f.params]
-            ret = _norm_type_name(f.ret) if f.ret else 'long'
+            ats = [self._declared_type_name(p.typ) if p.typ else 'long' for p in f.params]
+            ret = self._declared_type_name(f.ret) if f.ret else 'long'
             existing = self.overloads.setdefault(f.name, [])
             for pats, pret in existing:
                 if pats == ats:
@@ -249,7 +249,7 @@ class TypeChecker:
             for p in f.params:
                 ptype = (
                     _fn_type_tag(p.typ) if p.typ and getattr(p.typ, 'name', None) == 'fn'
-                    else (_norm_type_name(p.typ) if p.typ else 'long')
+                    else (self._declared_type_name(p.typ) if p.typ else 'long')
                 )
                 if p.default is not None:
                     default_type = self.check(p.default)
@@ -406,8 +406,8 @@ class TypeChecker:
                 for it in e.items:
                     walk(it)
         walk(nf.body)
-        ats = [_norm_type_name(p.typ) if p.typ else 'long' for p in nf.params]
-        ret = _norm_type_name(nf.ret) if nf.ret else 'long'
+        ats = [self._declared_type_name(p.typ) if p.typ else 'long' for p in nf.params]
+        ret = self._declared_type_name(nf.ret) if nf.ret else 'long'
         self.funcs[mangled] = (ats, ret)
         self.overloads.setdefault(mangled, []).append((ats, ret))
         self.function_decls.setdefault(mangled, []).append(nf)
@@ -417,7 +417,7 @@ class TypeChecker:
         old_fn, old_ret, old_env = self.current_fn, self.current_ret, self.env
         self.current_fn = mangled
         self.current_ret = ret
-        self.env = {p.name: (_norm_type_name(p.typ) if p.typ else 'long') for p in nf.params}
+        self.env = {p.name: (self._declared_type_name(p.typ) if p.typ else 'long') for p in nf.params}
         body_t = self.check(nf.body)
         if body_t and not _types_compatible(ret, body_t):
             self.errors.append(
@@ -1010,10 +1010,10 @@ class TypeChecker:
                         )
                         if required <= len(e.args) <= len(fn.params):
                             pts = [
-                                _norm_type_name(p.typ) if p.typ else 'long'
+                                self._declared_type_name(p.typ) if p.typ else 'long'
                                 for p in fn.params[:len(e.args)]
                             ]
-                            ret = _norm_type_name(fn.ret) if fn.ret else 'long'
+                            ret = self._declared_type_name(fn.ret) if fn.ret else 'long'
                             arity_candidates.append((fn, pts, ret))
                     if not arity_candidates:
                         ranges = []
@@ -1068,11 +1068,11 @@ class TypeChecker:
                         self.env = old_env.copy()
                         for param in fn.params[:len(e.args)]:
                             self.env[param.name] = (
-                                _norm_type_name(param.typ) if param.typ else 'long'
+                                self._declared_type_name(param.typ) if param.typ else 'long'
                             )
                         for param in fn.params[len(e.args):]:
                             default_type = self.check(param.default)
-                            expected_type = _norm_type_name(param.typ) if param.typ else 'long'
+                            expected_type = self._declared_type_name(param.typ) if param.typ else 'long'
                             if not _types_compatible(expected_type, default_type):
                                 self.errors.append(
                                     self._located(
@@ -1086,8 +1086,8 @@ class TypeChecker:
                         self.env = old_env
                     if not n.startswith('__module__'):
                         for i, (actual, param) in enumerate(zip(arg_types, fn.params)):
-                            expected_type = _norm_type_name(param.typ) if param.typ else 'long'
-                            if not _types_compatible(expected_type, actual):
+                            expected_type = self._declared_type_name(param.typ) if param.typ else 'long'
+                            if not self._assignment_compatible(expected_type, actual):
                                 self.errors.append(
                                     self._located(
                                         *self._node_location(e.args[i] if i < len(e.args) else e),

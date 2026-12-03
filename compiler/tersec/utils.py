@@ -126,6 +126,12 @@ def _resolve_overload(overloads, arg_types):
             continue
         if all(_norm_type_name(p) == a for p, a in zip(pts, args)):
             return (pts, cname, ret)
+        if all(
+            _norm_type_name(p) == a
+            or (_norm_type_name(p).endswith('__' + a) and '__' in _norm_type_name(p))
+            for p, a in zip(pts, args)
+        ):
+            return (pts, cname, ret)
     # soft numeric
     _intish = {'chr', 'byte', 'int', 'long'}
     _floatish = {'flt', 'dbl'}
@@ -136,6 +142,8 @@ def _resolve_overload(overloads, arg_types):
         for p, a in zip(pts, args):
             pn, an = _norm_type_name(p), a
             if pn == an:
+                continue
+            if pn.endswith('__' + an) and '__' in pn:
                 continue
             if pn in _intish and an in _intish:
                 continue

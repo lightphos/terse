@@ -66,3 +66,11 @@ fn t_show_trait_binding() {
   val s: Show[Pt] = a
   tst.eq(s.str(), "3,4")
 }
+
+fn show_pt(p: Show[Pt]) -> str =
+  p.str()
+
+fn t_show_trait_parameter() {
+  val a = Pt { x: 3, y: 4 }
+  tst.eq(show_pt(a), "3,4")
+}

@@ -121,6 +121,7 @@ No silent expansion of std without a SPEC/BNF note.
 - Examples: `src/generic_demo.te`, `src/generic_rec_en.te`
 - T1 parametric `tr Eq[T]` parse + structural sat after subst **Done**
 - T2 generic trait bounds are supported: `fn same[T: Eq](a: T, b: T)` **Done**
+- T3 generic trait-typed parameters are supported: `fn show(p: Show[Pt]) -> str`
 - Later: pattern-arm sugar without `Opt__long`
 
 
@@ -367,4 +368,3 @@ svr -> hdlr -> entity -> db | msg
 - Ownership, full trait constraints, LSP  
 
 **Suggested order:** A1–A3 → B1–B4 → C1–C2 → D1, then expand D.
-

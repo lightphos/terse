@@ -673,6 +673,32 @@ class TestStringsLists(unittest.TestCase):
             r":1:\d+: unknown record 'Missing'",
         )
 
+    def test_generic_trait_parameter_location(self):
+        src = textwrap.dedent("""\
+            tr Show[T] { fn str() -> str }
+            Pt { x: long, y: long }
+            fn Pt.str() -> str = fmt(self.x, ",", self.y)
+            fn show(p: Show[Pt]) -> str = p.str()
+            go pr(show(Pt { x: 3, y: 4 }))
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), "3,4")
+
+    def test_generic_trait_parameter_mismatch_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            tr Show[T] { fn str() -> str }
+            Pt { x: long }
+            fn Pt.str() -> str = "point"
+            fn show(p: Show[Pt]) -> str = p.str()
+            go show(42)
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":5:\d+: type error: argument 1 of 'show' has type 'long', expected 'Show__Pt'"
+        )
+
     def test_list_of_generic_records(self):
         src = textwrap.dedent("""\
             Box[T] {

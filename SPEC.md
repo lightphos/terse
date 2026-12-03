@@ -130,7 +130,7 @@ first(xs)        // infer T from list element
 - Generic **`Box[T]`** records and **`en Opt[T]`** — monomorphize at use:
   `Box[long] { value: 1 }`, `Opt[long].Some(3)`.
 - **Known limitation:** pattern arms may require specialized names (`Opt__long.Some(x)`) until demangling lands.
-- Generic **`tr Eq[T]`** — structural satisfaction after substitution is supported for generic bounds and local trait values such as `val s: Show[Point] = point`; generic trait-typed function parameters such as `fn f(p: Show[Point])` remain limited.
+- Generic **`tr Eq[T]`** — structural satisfaction after substitution is supported for generic bounds, local trait values such as `val s: Show[Point] = point`, and generic trait-typed function parameters such as `fn f(p: Show[Point])`.
 - Generic trait bounds are supported on type params: `fn max[T: Ord](a: T, b: T) -> T = a.lt(b) ? b : a`.
 - Remaining polish: pretty pattern names without `__`.
 
@@ -382,7 +382,7 @@ value or list element does not depend on the lifetime of its source local.
 
 | Need | Why |
 |------|-----|
-| Generic traits `tr Eq[T]` | Shared behavior over type params |
+| Generic trait dispatch internals | Currently structural and monomorphized; vtable dispatch is not implemented |
 | Explicit `impl` or keep structural | Clarity vs ceremony |
 | Dynamic dispatch (vtable) **or** monomorphize trait params | `fn f(p: Printable)` today is likely specialized/adapter |
 | Super-traits / defaults | Only if real demand |
@@ -660,7 +660,7 @@ python3 tersec.py run main.te
 
 ### Limited
 - Closures may capture outer `val`/`var` locals by value; capture mutation and nested lifetime edge cases are intentionally limited  
-- Generics: monomorphized `fn`/record/`en`; specialized pattern names (`Opt__long`); generic trait *params* incomplete
+- Generics: monomorphized `fn`/record/`en`; generic trait parameters and bounds are implemented for the host; specialized pattern names (`Opt__long`) remain limited
 - Tuple types/patterns: nested tuple patterns remain limited  
 - HTTP via `lib/cnx/http.te` (blocking single-connection `srv`)  
 - Full structural type errors (beyond unknown names)
