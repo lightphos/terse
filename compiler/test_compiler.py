@@ -631,6 +631,33 @@ class TestErrors(unittest.TestCase):
             r":4:\d+: unknown field 'y' on record 'Point'"
         )
 
+    def test_unknown_enum_variant_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            en Option {
+              Some(long),
+              None
+            }
+            go Option.Missing()
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":5:\d+: unknown variant 'Missing' on enum 'Option'"
+        )
+
+    def test_unknown_string_method_location(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              val s = "hello"
+              s.missing()
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":3:\d+: unknown string method 'missing'"
+        )
+
     def test_argument_location(self):
         _, code, log = compile_src(textwrap.dedent("""\
             fn needs_long(n: long) -> long = n

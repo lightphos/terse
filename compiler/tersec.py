@@ -1005,6 +1005,11 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             or "type error:" in e
             or "unknown name" in e
             or "unknown function" in e
+            or ": unknown " in e
+            or "unknown field" in e
+            or "unknown variant" in e
+            or "unknown method" in e
+            or "unknown string method" in e
             or "unknown name" in e
             or "unknown function" in e
             or "does not match" in e

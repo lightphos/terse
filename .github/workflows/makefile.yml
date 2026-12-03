@@ -8,7 +8,11 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
 
     steps:
     - uses: actions/checkout@v4
@@ -18,11 +22,11 @@ jobs:
       with:
         python-version: "3.12"
 
-    - name: Install C toolchain + OpenSSL
+    - name: Install C toolchain + OpenSSL (Ubuntu)
+      if: runner.os == 'Linux'
       run: |
         sudo apt-get update
         sudo apt-get install -y build-essential libssl-dev
 
     - name: Run verify
       run: make verify
-

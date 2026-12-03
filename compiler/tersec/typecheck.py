@@ -644,9 +644,28 @@ class TypeChecker:
                             self.check(a)
                         return mangled
             if isinstance(e.func.obj, Var) and e.func.obj.name in self.enums:
+                enum_name = e.func.obj.name
+                variant = e.func.field
+                if variant not in self.enums[enum_name]:
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.func),
+                            f"unknown variant '{variant}' on enum '{enum_name}'"
+                        )
+                    )
+                    return enum_name
                 for a in e.args:
                     self.check(a)
-                return e.func.obj.name
+                payload_types = self.enums[enum_name][variant]
+                if len(e.args) != len(payload_types):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e),
+                            f"type error: enum variant '{enum_name}.{variant}' expects "
+                            f"{len(payload_types)} argument(s), got {len(e.args)}"
+                        )
+                    )
+                return enum_name
         if isinstance(e, Call):
             if isinstance(e.func, Var):
                 n = e.func.name
@@ -823,17 +842,30 @@ class TypeChecker:
                         _, param_types, return_type = method
                         if len(e.args) != len(param_types):
                             self.errors.append(
-                                f"type error: trait method '{e.func.field}' expects "
-                                f"{len(param_types)} argument(s), got {len(e.args)}"
+                                self._located(
+                                    *self._node_location(e),
+                                    f"type error: trait method '{e.func.field}' expects "
+                                    f"{len(param_types)} argument(s), got {len(e.args)}"
+                                )
                             )
                         for i, (actual, expected) in enumerate(zip(arg_types, param_types)):
                             if not _types_compatible(expected, actual):
                                 self.errors.append(
-                                    f"type error: argument {i + 1} of trait method "
-                                    f"'{e.func.field}' has type '{actual}', "
-                                    f"expected '{expected}'"
+                                    self._located(
+                                        *self._node_location(e.args[i]),
+                                        f"type error: argument {i + 1} of trait method "
+                                        f"'{e.func.field}' has type '{actual}', "
+                                        f"expected '{expected}'"
+                                    )
                                 )
                         return return_type
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.func),
+                            f"unknown method '{e.func.field}' on trait '{recv_t}'"
+                        )
+                    )
+                    return 'long'
                 if recv_t == 'str':
                     signatures = {
                         'len': (0, 'long'),
@@ -852,7 +884,10 @@ class TypeChecker:
                     signature = signatures.get(e.func.field)
                     if signature is None:
                         self.errors.append(
-                            f"type error: unknown string method '{e.func.field}'"
+                            self._located(
+                                *self._node_location(e.func),
+                                f"unknown string method '{e.func.field}'"
+                            )
                         )
                         return 'long'
                     expected_count, return_type = signature
