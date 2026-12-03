@@ -153,6 +153,12 @@ def _types_compatible(expected, got, strict_list=False) -> bool:
     g = _norm_type_name(got)
     if e == g:
         return True
+    if isinstance(e, str) and isinstance(g, str) and e.startswith('map_') and g == 'map_str_long':
+        if e in ('map_str_i64', 'map_str_long', 'map_str_str'):
+            return True
+    if isinstance(e, str) and isinstance(g, str) and g.startswith('map_') and e == 'map_str_long':
+        if g in ('map_str_i64', 'map_str_long', 'map_str_str'):
+            return True
     if e.startswith('tuple__') and g.startswith('tuple__'):
         e_items = e[7:].split('__')
         g_items = g[7:].split('__')

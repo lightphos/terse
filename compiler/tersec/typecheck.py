@@ -549,6 +549,19 @@ class TypeChecker:
                 self.errors.append(
                     f"type error: '{e.ctor.name}' is generic; use {e.ctor.name}[T] {{ ... }}"
                 )
+                return 'long'
+            if isinstance(e.ctor, Var):
+                loc = (
+                    (e.ctor.line, e.ctor.col)
+                    if getattr(e.ctor, 'line', 0)
+                    else self._node_location(e)
+                )
+                self.errors.append(
+                    self._located(
+                        *loc,
+                        f"unknown record '{e.ctor.name}'"
+                    )
+                )
             return 'long'
         if isinstance(e, Var):
             if e.name in self.env: return self.env[e.name]
@@ -621,6 +634,13 @@ class TypeChecker:
                     )
                 )
                 return 'long'
+            if base not in ('mod', 'fn') and base != 'long':
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e),
+                        f"unknown member '{e.field}' on '{base}'"
+                    )
+                )
             return 'long'
         if isinstance(e, Binary):
             lt = self.check(e.left); rt = self.check(e.right)
@@ -730,7 +750,7 @@ class TypeChecker:
         if isinstance(e, Call):
             if isinstance(e.func, Var):
                 n = e.func.name
-                builtins = {'pr','npr','pr_','len','env','str','push','substr','arg','keys','values',
+                builtins = {'pr','npr','pr_','len','env','str','push','ins','rmv','first','last','find','count','fltr','substr','arg','keys','values',
                             'has','up','low','trim','split','join','parse','starts','ends','map','fmt','err','drain'}
                 if (n not in self.funcs and n not in builtins and n not in self.env
                         and n not in getattr(self, 'generic_fns', {})):
@@ -738,6 +758,197 @@ class TypeChecker:
                         e.func.line, e.func.col, f"unknown function '{n}'"
                     ))
             arg_types = [self.check(a) for a in e.args]
+            if isinstance(e.func, Var) and e.func.name in ('first', 'last'):
+                if len(e.args) != 1:
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e),
+                            f"type error: function '{e.func.name}' expects 1 argument(s), "
+                            f"got {len(e.args)}"
+                        )
+                    )
+                    return 'long'
+                coll_type = arg_types[0]
+                if isinstance(coll_type, str) and coll_type.startswith('list_'):
+                    return coll_type[5:]
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e.args[0]),
+                        f"type error: '{e.func.name}' expects a list, got '{coll_type}'"
+                    )
+                )
+                return 'long'
+            if isinstance(e.func, Var) and e.func.name in ('find', 'count'):
+                if len(e.args) != 2:
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e),
+                            f"type error: function '{e.func.name}' expects 2 argument(s), "
+                            f"got {len(e.args)}"
+                        )
+                    )
+                    return 'long'
+                coll_type = arg_types[0]
+                if not isinstance(coll_type, str) or not coll_type.startswith('list_'):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.args[0]),
+                            f"type error: '{e.func.name}' expects a list, got '{coll_type}'"
+                        )
+                    )
+                    return 'long'
+                elem = coll_type[5:]
+                if elem in self.recs or elem in self.sigs:
+                    if not arg_types[1] or arg_types[1] != elem:
+                        self.errors.append(
+                            self._located(
+                                *self._node_location(e.args[1]),
+                                f"type error: cannot compare '{arg_types[1]}' with "
+                                f"'{coll_type}' element '{elem}'"
+                            )
+                        )
+                    return 'long'
+                if not _types_compatible(elem, arg_types[1]):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.args[1]),
+                            f"type error: cannot compare '{arg_types[1]}' with "
+                            f"'{coll_type}' element '{elem}'"
+                        )
+                    )
+                return 'long'
+            if isinstance(e.func, Var) and e.func.name == 'fltr':
+                if len(e.args) != 2:
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e),
+                            f"type error: function 'fltr' expects 2 argument(s), "
+                            f"got {len(e.args)}"
+                        )
+                    )
+                    return 'long'
+                coll_type = arg_types[0]
+                if not isinstance(coll_type, str) or not coll_type.startswith('list_'):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.args[0]),
+                            f"type error: 'fltr' expects a list, got '{coll_type}'"
+                        )
+                    )
+                    return 'long'
+                elem = coll_type[5:]
+                predicate = e.args[1]
+                if isinstance(predicate, Lambda):
+                    if len(predicate.params) != 1:
+                        self.errors.append(
+                            self._located(
+                                *self._node_location(predicate),
+                                f"type error: fltr predicate expects 1 parameter, got {len(predicate.params)}"
+                            )
+                        )
+                    else:
+                        ptype = (
+                            self._declared_type_name(predicate.params[0].typ)
+                            if predicate.params[0].typ is not None
+                            else elem
+                        )
+                        if ptype != elem:
+                            self.errors.append(
+                                f"type error: fltr predicate parameter has type '{ptype}', expected '{elem}'"
+                            )
+                        old = self.env.copy()
+                        self.env[predicate.params[0].name] = elem
+                        body_type = self.check(predicate.body)
+                        self.env = old
+                        if body_type != 'bool':
+                            self.errors.append(
+                                f"type error: fltr predicate returns '{body_type}', expected 'bool'"
+                            )
+                elif isinstance(predicate, Var) and predicate.name in self.function_decls:
+                    declarations = self.function_decls[predicate.name]
+                    if len(declarations) != 1:
+                        self.errors.append(
+                            f"type error: fltr predicate '{predicate.name}' must resolve to one function"
+                        )
+                    else:
+                        fn = declarations[0]
+                        if len(fn.params) != 1:
+                            self.errors.append(
+                                f"type error: fltr predicate '{predicate.name}' expects 1 parameter"
+                            )
+                        else:
+                            ptype = self._declared_type_name(fn.params[0].typ)
+                            rtype = self._declared_type_name(fn.ret)
+                            if ptype != elem:
+                                self.errors.append(
+                                    f"type error: fltr predicate parameter has type '{ptype}', expected '{elem}'"
+                                )
+                            if rtype != 'bool':
+                                self.errors.append(
+                                    f"type error: fltr predicate returns '{rtype}', expected 'bool'"
+                                )
+                elif arg_types[1] != 'fn':
+                    self.errors.append(
+                        f"type error: fltr predicate has type '{arg_types[1]}', expected 'fn'"
+                    )
+                return coll_type
+            if isinstance(e.func, Var) and e.func.name in ('ins', 'rmv'):
+                expected_count = 3 if e.func.name == 'ins' else 2
+                if len(e.args) != expected_count:
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e),
+                            f"type error: function '{e.func.name}' expects "
+                            f"{expected_count} argument(s), got {len(e.args)}"
+                        )
+                    )
+                    return 'long'
+                first_type = arg_types[0]
+                if e.func.name == 'rmv' and isinstance(first_type, str) and first_type.startswith('map_'):
+                    if arg_types[1] != 'str':
+                        self.errors.append(
+                            self._located(
+                                *self._node_location(e.args[1]),
+                                f"type error: map key has type '{arg_types[1]}', expected 'str'"
+                            )
+                        )
+                    return first_type
+                if e.func.name == 'rmv' and isinstance(first_type, str) and not first_type.startswith('list_'):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.args[0]),
+                            f"type error: 'rmv' expects a list or map, got '{first_type}'"
+                        )
+                    )
+                    return 'long'
+                if not arg_types or not isinstance(arg_types[0], str) or not arg_types[0].startswith('list_'):
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.args[0]),
+                            f"type error: '{e.func.name}' expects a list, got "
+                            f"'{arg_types[0] if arg_types else 'unknown'}'"
+                        )
+                    )
+                    return 'long'
+                if len(arg_types) >= 2 and arg_types[1] != 'long':
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.args[1]),
+                            f"type error: index for '{e.func.name}' has type "
+                            f"'{arg_types[1]}', expected 'long'"
+                        )
+                    )
+                if e.func.name == 'ins':
+                    elem = arg_types[0][5:]
+                    if not _types_compatible(elem, arg_types[2]):
+                        self.errors.append(
+                            self._located(
+                                *self._node_location(e.args[2]),
+                                f"type error: cannot insert '{arg_types[2]}' into "
+                                f"'{arg_types[0]}'; expected '{elem}'"
+                            )
+                        )
+                return arg_types[0]
             if isinstance(e.func, Var) and e.func.name == 'err':
                 if len(e.args) != 1:
                     self.errors.append(
@@ -1029,15 +1240,40 @@ class TypeChecker:
             return 'long'
         if isinstance(e, SliceExpr):
             coll_type = self.check(e.value)
-            self.check(e.start)
-            self.check(e.end)
-            if coll_type != 'str':
+            start_type = self.check(e.start)
+            end_type = self.check(e.end)
+            if start_type != 'long':
                 self.errors.append(
-                    f"type error: range slicing requires 'str', got '{coll_type}'"
+                    self._located(
+                        *self._node_location(e.start),
+                        f"type error: slice start has type '{start_type}', expected 'long'"
+                    )
                 )
-            return 'str'
+            if end_type != 'long':
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e.end),
+                        f"type error: slice end has type '{end_type}', expected 'long'"
+                    )
+                )
+            if coll_type == 'str':
+                return 'str'
+            if isinstance(coll_type, str) and coll_type.startswith('list_'):
+                return coll_type
+            if coll_type in ('List', 'list', 'list_long'):
+                return 'list_long'
+            if not (isinstance(coll_type, str) and coll_type.startswith('List_')):
+                self.errors.append(
+                    self._located(
+                        *self._node_location(e.value),
+                        f"type error: range slicing requires 'str' or a list, got '{coll_type}'"
+                    )
+                )
+            return 'long'
         if isinstance(e, MapLit):
             if not e.entries:
+                if isinstance(expected_type, str) and expected_type.startswith('map_'):
+                    return expected_type
                 return 'map_str_long'
             vt = self.check(e.entries[0][1])
             for i, (k, v) in enumerate(e.entries):

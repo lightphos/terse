@@ -1195,6 +1195,36 @@ static Map_str_str map_str_str_put(Map_str_str m, const char* key, const char* v
   m.k[m.n] = key; m.v[m.n] = val; m.n++; return m;
 }
 
+static Map_str_i64 map_str_i64_rmv(Map_str_i64 m, const char* key) {
+  if (!key) key = "";
+  for (int64_t i = 0; i < m.n; i++) {
+    if (strcmp(m.k[i] ? m.k[i] : "", key) == 0) {
+      for (int64_t j = i; j + 1 < m.n; j++) {
+        m.k[j] = m.k[j + 1];
+        m.v[j] = m.v[j + 1];
+      }
+      m.n--;
+      return m;
+    }
+  }
+  return m;
+}
+
+static Map_str_str map_str_str_rmv(Map_str_str m, const char* key) {
+  if (!key) key = "";
+  for (int64_t i = 0; i < m.n; i++) {
+    if (strcmp(m.k[i] ? m.k[i] : "", key) == 0) {
+      for (int64_t j = i; j + 1 < m.n; j++) {
+        m.k[j] = m.k[j + 1];
+        m.v[j] = m.v[j + 1];
+      }
+      m.n--;
+      return m;
+    }
+  }
+  return m;
+}
+
 
 
 typedef struct {
@@ -1276,6 +1306,60 @@ static const char* list_get_str(List_str L, int64_t i) {
   return L.d[i] ? L.d[i] : "";
 }
 
+static List_str list_ins_str(List_str L, int64_t i, const char* v) {
+  if (i < 0 || i > L.n) {
+    fprintf(stderr, "index out of bounds: index %lld len %lld\n",
+            (long long)i, (long long)L.n);
+    exit(1);
+  }
+  List_str out = list_new_str(0);
+  for (int64_t j = 0; j < i; j++) out = list_push_str(out, L.d[j] ? L.d[j] : "");
+  out = list_push_str(out, v ? v : "");
+  for (int64_t j = i; j < L.n; j++) out = list_push_str(out, L.d[j] ? L.d[j] : "");
+  return out;
+}
+
+static List_str list_rmv_str(List_str L, int64_t i) {
+  if (i < 0 || i >= L.n) {
+    fprintf(stderr, "index out of bounds: index %lld len %lld\n",
+            (long long)i, (long long)L.n);
+    exit(1);
+  }
+  List_str out = list_new_str(0);
+  for (int64_t j = 0; j < L.n; j++) {
+    if (j != i) out = list_push_str(out, L.d[j] ? L.d[j] : "");
+  }
+  return out;
+}
+
+static List_str list_slice_str(List_str L, int64_t start, int64_t end) {
+  if (start < 0) start = 0;
+  if (start > L.n) start = L.n;
+  if (end < 0) end = 0;
+  if (end > L.n) end = L.n;
+  if (end < start) end = start;
+  List_str out = list_new_str(0);
+  for (int64_t i = start; i < end; i++) {
+    out = list_push_str(out, L.d[i] ? L.d[i] : "");
+  }
+  return out;
+}
+
+static int64_t list_find_str(List_str L, const char* value) {
+  for (int64_t i = 0; i < L.n; i++) {
+    if (strcmp(L.d[i] ? L.d[i] : "", value ? value : "") == 0) return i;
+  }
+  return -1;
+}
+
+static int64_t list_count_str(List_str L, const char* value) {
+  int64_t count = 0;
+  for (int64_t i = 0; i < L.n; i++) {
+    if (strcmp(L.d[i] ? L.d[i] : "", value ? value : "") == 0) count++;
+  }
+  return count;
+}
+
 static List_str list_concat_str(List_str a, List_str b) {
   List_str out = list_new_str(0);
   for (int64_t i = 0; i < a.n; i++) out = list_push_str(out, a.d[i] ? a.d[i] : "");
@@ -1308,6 +1392,45 @@ static List_##Name list_concat_##Name(List_##Name a, List_##Name b) { \
   for (int64_t i = 0; i < a.n; i++) out = list_push_##Name(out, a.d[i]); \
   for (int64_t i = 0; i < b.n; i++) out = list_push_##Name(out, b.d[i]); \
   return out; \
+} \
+static List_##Name list_ins_##Name(List_##Name L, int64_t i, CType v) { \
+  if (i < 0 || i > L.n) { \
+    fprintf(stderr, "index out of bounds: index %lld len %lld\n", (long long)i, (long long)L.n); \
+    exit(1); } \
+  List_##Name out = list_new_##Name(0); \
+  for (int64_t j = 0; j < i; j++) out = list_push_##Name(out, L.d[j]); \
+  out = list_push_##Name(out, v); \
+  for (int64_t j = i; j < L.n; j++) out = list_push_##Name(out, L.d[j]); \
+  return out; \
+} \
+static List_##Name list_rmv_##Name(List_##Name L, int64_t i) { \
+  if (i < 0 || i >= L.n) { \
+    fprintf(stderr, "index out of bounds: index %lld len %lld\n", (long long)i, (long long)L.n); \
+    exit(1); } \
+  List_##Name out = list_new_##Name(0); \
+  for (int64_t j = 0; j < L.n; j++) if (j != i) out = list_push_##Name(out, L.d[j]); \
+  return out; \
+} \
+static List_##Name list_slice_##Name(List_##Name L, int64_t start, int64_t end) { \
+  if (start < 0) start = 0; \
+  if (start > L.n) start = L.n; \
+  if (end < 0) end = 0; \
+  if (end > L.n) end = L.n; \
+  if (end < start) end = start; \
+  List_##Name out = list_new_##Name(0); \
+  for (int64_t j = start; j < end; j++) out = list_push_##Name(out, L.d[j]); \
+  return out; \
+}
+
+#define TERSE_DECL_LIST_SEARCH(Name, CType) \
+static int64_t list_find_##Name(List_##Name L, CType value) { \
+  for (int64_t j = 0; j < L.n; j++) if (L.d[j] == value) return j; \
+  return -1; \
+} \
+static int64_t list_count_##Name(List_##Name L, CType value) { \
+  int64_t count = 0; \
+  for (int64_t j = 0; j < L.n; j++) if (L.d[j] == value) count++; \
+  return count; \
 }
 
 TERSE_DECL_LIST(i64, int64_t)
@@ -1321,6 +1444,17 @@ TERSE_DECL_LIST(u16, uint16_t)
 TERSE_DECL_LIST(f32, float)
 TERSE_DECL_LIST(f64, double)
 TERSE_DECL_LIST(bool, bool)
+TERSE_DECL_LIST_SEARCH(i64, int64_t)
+TERSE_DECL_LIST_SEARCH(i32, int32_t)
+TERSE_DECL_LIST_SEARCH(i16, int16_t)
+TERSE_DECL_LIST_SEARCH(i8, int8_t)
+TERSE_DECL_LIST_SEARCH(u8, uint8_t)
+TERSE_DECL_LIST_SEARCH(u64, uint64_t)
+TERSE_DECL_LIST_SEARCH(u32, uint32_t)
+TERSE_DECL_LIST_SEARCH(u16, uint16_t)
+TERSE_DECL_LIST_SEARCH(f32, float)
+TERSE_DECL_LIST_SEARCH(f64, double)
+TERSE_DECL_LIST_SEARCH(bool, bool)
 /* char is i8 surface */
 typedef List_i8 List_char;
 static List_char list_new_char(int64_t n) { return list_new_i8(n); }
@@ -1328,6 +1462,11 @@ static List_char list_push_char(List_char L, int8_t v) { return list_push_i8(L, 
 static int64_t list_len_char(List_char L) { return list_len_i8(L); }
 static int8_t list_get_char(List_char L, int64_t i) { return list_get_i8(L, i); }
 static List_char list_concat_char(List_char a, List_char b) { return list_concat_i8(a, b); }
+static List_char list_ins_char(List_char L, int64_t i, int8_t v) { return list_ins_i8(L, i, v); }
+static List_char list_rmv_char(List_char L, int64_t i) { return list_rmv_i8(L, i); }
+static List_char list_slice_char(List_char L, int64_t start, int64_t end) { return list_slice_i8(L, start, end); }
+static int64_t list_find_char(List_char L, int8_t v) { return list_find_i8(L, v); }
+static int64_t list_count_char(List_char L, int8_t v) { return list_count_i8(L, v); }
 
 
 

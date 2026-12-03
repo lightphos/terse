@@ -303,8 +303,16 @@ Ternary: `cond ? then : else`
 var xs: [long] = []
 xs = xs + 1              // push one element (preferred; no separate push())
 xs = xs + [2, 3]         // concat
+xs = ins(xs, 1, 20)      // insert at index (0..len)
+xs = rmv(xs, 0)          // remove at index (0..len-1)
+xs[1..3]                 // half-open copy slice
 len(xs)
 xs[i]
+first(xs)                // first element; empty list aborts
+last(xs)                 // last element; empty list aborts
+find(xs, 20)             // first index, or -1
+count(xs, 20)            // number of exact matches
+fltr(xs, |n| n > 10)     // keep elements accepted by predicate
 map(xs, f)               // apply f to each element → new list
 xs |> map(|n| n * 2)     // pipe form
 
@@ -496,7 +504,27 @@ len(m) -> long
 ```
 
 ### Other core builtins
-`pr`, `len`, `arg`.
+`pr`, `len`, `arg`, `ins(xs, i, value)`, `rmv(xs, i)`,
+`first(xs)`, `last(xs)`, `find(xs, value)`, `count(xs, value)`, `fltr(xs, predicate)`.
+
+`ins` inserts at a valid index `0..len(xs)` and returns a new list.
+`rmv` removes a valid index `0..len(xs)-1` and returns a new list.
+Slices use half-open ranges and clamp endpoints to the list length.
+`first` and `last` abort on an empty list with the normal index bounds error.
+`find` returns `-1` when no exact match exists. `count` counts exact matches.
+`fltr` evaluates a predicate for each element and returns a new list.
+
+Map removal:
+
+```terse
+m = rmv(m, "key")
+```
+
+Missing keys are no-ops. The key must be `str`.
+
+`+`, `ins`, `rmv`, slices, `map`, and `fltr` return new lists. Scalar and
+string elements are copied; record elements are C structs and are copied as
+values. Lists do not expose shared in-place mutation through these helpers.
 
 ### Limited / not part of the freeze
 `json` (limited), list `map`, minimal `http.serve` (limited). SQL/`db` is **disabled** in lean builds.

@@ -76,6 +76,7 @@ class CodeGen:
         """Map surface numeric/list elem name to runtime.c suffix (i64, i32, ...)."""
         return {
             'long': 'i64', 'int': 'i32', 'chr': 'i8', 'byte': 'u8',
+            'char': 'char',
             'flt': 'f32', 'dbl': 'f64', 'str': 'str',
             'list_long': 'list_i64', 'list_int': 'list_i32', 'list_chr': 'list_i8',
             'list_flt': 'list_f32', 'list_dbl': 'list_f64',
@@ -799,10 +800,18 @@ class CodeGen:
             # last resort: treat as [i64]
             return f"list_get_i64({c}, {i})", "long"
         if isinstance(e, SliceExpr):
-            text, _ = self.gen_expr(e.value)
+            collection, collection_type = self.gen_expr(e.value)
             start, _ = self.gen_expr(e.start)
             end, _ = self.gen_expr(e.end)
-            return f"str_slice_range({text}, {start}, {end})", "str"
+            if collection_type == 'str':
+                return f"str_slice_range({collection}, {start}, {end})", "str"
+            if isinstance(collection_type, str) and collection_type.startswith('list_'):
+                elem = collection_type[5:]
+                suffix = self.rt_num(elem)
+                return f"list_slice_{suffix}({collection}, {start}, {end})", collection_type
+            raise SyntaxError(
+                f"range slicing requires 'str' or a list, got '{collection_type}'"
+            )
         if isinstance(e, Call) and isinstance(e.func, Member) and isinstance(e.func.obj, Var) and e.func.obj.name in self.enum_values:
             ename = e.func.obj.name
             vname = e.func.field
@@ -856,6 +865,77 @@ class CodeGen:
                     item_type = collection_type[5:]
                     return f"list_push_{self.rt_num(item_type)}({collection}, {value})", collection_type
                 return f"list_push_i64({collection}, {value})", 'list_long'
+            if isinstance(e.func, Var) and e.func.name in ('ins', 'rmv'):
+                collection, collection_type = self.gen_expr(e.args[0])
+                if e.func.name == 'rmv' and isinstance(collection_type, str) and collection_type.startswith('map_'):
+                    key, _ = self.gen_expr(e.args[1], 'str')
+                    parts = collection_type.split('_')
+                    kty, vty = parts[1], '_'.join(parts[2:])
+                    suffix = self.rt_num(vty)
+                    return f"map_{kty}_{suffix}_rmv({collection}, {key})", collection_type
+                index, _ = self.gen_expr(e.args[1], 'long')
+                if not isinstance(collection_type, str) or not collection_type.startswith('list_'):
+                    raise SyntaxError(f"{e.func.name} requires a list")
+                item_type = collection_type[5:]
+                suffix = self.rt_num(item_type)
+                if e.func.name == 'ins':
+                    value, _ = self.gen_expr(e.args[2], item_type)
+                    return f"list_ins_{suffix}({collection}, {index}, {value})", collection_type
+                return f"list_rmv_{suffix}({collection}, {index})", collection_type
+            if isinstance(e.func, Var) and e.func.name in ('first', 'last'):
+                collection, collection_type = self.gen_expr(e.args[0])
+                if not isinstance(collection_type, str) or not collection_type.startswith('list_'):
+                    raise SyntaxError(f"{e.func.name} requires a list")
+                elem = collection_type[5:]
+                suffix = self.rt_num(elem)
+                index = "0" if e.func.name == 'first' else f"list_len_{suffix}({collection}) - 1"
+                return f"list_get_{suffix}({collection}, {index})", elem
+            if isinstance(e.func, Var) and e.func.name in ('find', 'count'):
+                collection, collection_type = self.gen_expr(e.args[0])
+                if not isinstance(collection_type, str) or not collection_type.startswith('list_'):
+                    raise SyntaxError(f"{e.func.name} requires a list")
+                elem = collection_type[5:]
+                suffix = self.rt_num(elem)
+                value, _ = self.gen_expr(e.args[1], elem)
+                return f"list_{e.func.name}_{suffix}({collection}, {value})", "long"
+            if isinstance(e.func, Var) and e.func.name == 'fltr':
+                collection, collection_type = self.gen_expr(e.args[0])
+                if not isinstance(collection_type, str) or not collection_type.startswith('list_'):
+                    raise SyntaxError("fltr requires a list")
+                elem = collection_type[5:]
+                suffix = self.rt_num(elem)
+                c_list = f"List_{suffix}"
+                c_elem = self.c_type(elem)
+                predicate = e.args[1]
+                tmp = self.fresh()
+                idx = self.fresh()
+                if isinstance(predicate, Lambda) and len(predicate.params) == 1:
+                    pname = predicate.params[0].name
+                    old_env = self.env.copy()
+                    self.env[pname] = elem
+                    predicate_code, _ = self.gen_expr(predicate.body)
+                    self.env = old_env
+                    call = (
+                        f"({{ {c_elem} {pname} = __fltr_in.d[{idx}]; "
+                        f"bool _keep = (bool)({predicate_code}); _keep; }})"
+                    )
+                elif isinstance(predicate, Var) and predicate.name in self.known:
+                    call = f"{self.known[predicate.name]}(__fltr_in.d[{idx}])"
+                else:
+                    fn_c, _ = self.gen_expr(predicate)
+                    call = (
+                        f"({{ TerseClos *_tc = (TerseClos*)({fn_c}); bool _keep; "
+                        f"if (_tc->env) _keep = ((bool(*)(void*, {c_elem}))(_tc->fn))(_tc->env, __fltr_in.d[{idx}]); "
+                        f"else _keep = ((bool(*)({c_elem}))(_tc->fn))(__fltr_in.d[{idx}]); "
+                        f"_keep; }})"
+                    )
+                return (
+                    f"({{ {c_list} __fltr_in = {collection}; {c_list} {tmp} = list_new_{suffix}(0); "
+                    f"for (int64_t {idx} = 0; {idx} < __fltr_in.n; {idx}++) "
+                    f"if ({call}) {tmp} = list_push_{suffix}({tmp}, __fltr_in.d[{idx}]); "
+                    f"{tmp}; }})",
+                    collection_type,
+                )
             if isinstance(e.func, Var) and e.func.name == 'fmt':
                 # fmt(a, b, ...) — concatenate with auto-stringify (minimal format helper)
                 if not e.args:
@@ -2552,6 +2632,19 @@ class CodeGen:
             out.extend(fields)
             out.append(f"}} {iface_name};")
             out.append(f"TERSE_DECL_LIST({iface_name}, {iface_name})")
+            out.append(
+                f"static int64_t list_find_{iface_name}(List_{iface_name} list, {iface_name} value) {{ "
+                "for (int64_t i = 0; i < list.n; i++) "
+                "if (memcmp(&list.d[i], &value, sizeof(value)) == 0) return i; "
+                "return -1; }"
+            )
+            out.append(
+                f"static int64_t list_count_{iface_name}(List_{iface_name} list, {iface_name} value) {{ "
+                "int64_t count = 0; "
+                "for (int64_t i = 0; i < list.n; i++) "
+                "if (memcmp(&list.d[i], &value, sizeof(value)) == 0) count++; "
+                "return count; }"
+            )
             out.append("")
         self.interface_helpers = {}
         # Build adapters for every concrete record satisfying an interface.
@@ -2676,6 +2769,54 @@ class CodeGen:
                 f"{list_name} result = list_new_{c_name}(0); "
                 f"for (int64_t i = 0; i < left.n; i++) result = list_push_{c_name}(result, left.d[i]); "
                 f"for (int64_t i = 0; i < right.n; i++) result = list_push_{c_name}(result, right.d[i]); "
+                "return result; }"
+            )
+            out.append(
+                f"static int64_t list_find_{c_name}(List_{c_name} list, {c_name} value) {{ "
+                "for (int64_t i = 0; i < list.n; i++) "
+                "if (memcmp(&list.d[i], &value, sizeof(value)) == 0) return i; "
+                "return -1; }"
+            )
+            out.append(
+                f"static int64_t list_count_{c_name}(List_{c_name} list, {c_name} value) {{ "
+                "int64_t count = 0; "
+                "for (int64_t i = 0; i < list.n; i++) "
+                "if (memcmp(&list.d[i], &value, sizeof(value)) == 0) count++; "
+                "return count; }"
+            )
+            out.append(
+                f"static {list_name} list_ins_{c_name}({list_name} list, int64_t index, {c_name} value) {{ "
+                "if (index < 0 || index > list.n) { "
+                'fprintf(stderr, "index out of bounds: index %lld len %lld\\n", '
+                "(long long)index, (long long)list.n); exit(1); } "
+                f"{list_name} result = list_new_{c_name}(0); "
+                f"for (int64_t i = 0; i < index; i++) result = list_push_{c_name}(result, list.d[i]); "
+                f"result = list_push_{c_name}(result, value); "
+                f"for (int64_t i = index; i < list.n; i++) result = list_push_{c_name}(result, list.d[i]); "
+                "return result; }"
+            )
+            out.append(
+                f"static {list_name} list_rmv_{c_name}({list_name} list, int64_t index) {{ "
+                "if (index < 0 || index >= list.n) { "
+                'fprintf(stderr, "index out of bounds: index %lld len %lld\\n", '
+                "(long long)index, (long long)list.n); exit(1); } "
+                f"{list_name} result = list_new_{c_name}(0); "
+                "for (int64_t i = 0; i < list.n; i++) { "
+                "if (i != index) "
+                f"result = list_push_{c_name}(result, list.d[i]); "
+                "} "
+                "return result; }"
+            )
+            out.append(
+                f"static {list_name} list_slice_{c_name}({list_name} list, int64_t start, int64_t end) {{ "
+                "if (start < 0) start = 0; "
+                "if (start > list.n) start = list.n; "
+                "if (end < 0) end = 0; "
+                "if (end > list.n) end = list.n; "
+                "if (end < start) end = start; "
+                f"{list_name} result = list_new_{c_name}(0); "
+                "for (int64_t i = start; i < end; i++) "
+                f"result = list_push_{c_name}(result, list.d[i]); "
                 "return result; }"
             )
             out.append("")

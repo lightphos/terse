@@ -271,7 +271,8 @@ Documented contract only — do not extend without SPEC + tests:
 - **std.tst:** eq, ne, chk, report
 - **env:** `env(k)` / `env(k) = v`
 - **maps:** `has(m,k)`, `keys(m)`, `len(m)`, `m[k]`, `m[k]=v`, `lp k:m`
-- **core:** pr, len, arg
+- **core:** pr, len, arg, ins, rmv, first, last, find, count, fltr
+- **map remove:** `rmv(m, key)` returns the map without `key`
 
 ---
 

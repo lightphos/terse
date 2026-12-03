@@ -408,6 +408,193 @@ class TestStringsLists(unittest.TestCase):
         """)
         assert_result(self, src, "3")
 
+    def test_list_ins_rmv(self):
+        src = textwrap.dedent("""\
+            go {
+              var xs: [long] = [10, 30]
+              xs = ins(xs, 1, 20)
+              xs = rmv(xs, 0)
+              pr(xs[0])
+              pr(xs[1])
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line], ["20", "30"])
+
+    def test_list_ins_rmv_type_mismatch_rejected(self):
+        _, code, log = compile_src(
+            'go { val xs: [long] = [1, 2]; ins(xs, 1, "wrong") }'
+        )
+        self.assertNotEqual(code, 0)
+        self.assertIn("cannot insert 'str' into 'list_long'; expected 'long'", log)
+
+    def test_list_slice_first_last_find_count(self):
+        src = textwrap.dedent("""\
+            go {
+              val xs: [long] = [10, 20, 20, 30]
+              val mid = xs[1..3]
+              pr(len(mid))
+              pr(mid[0])
+              pr(first(xs))
+              pr(last(xs))
+              pr(find(xs, 20))
+              pr(count(xs, 20))
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["2", "20", "10", "30", "1", "2"],
+        )
+
+    def test_list_filter_and_width_slice(self):
+        src = textwrap.dedent("""\
+            go {
+              val xs: [int] = [1, 2, 3, 4]
+              val kept = fltr(xs, |n| n > 2)
+              val tail: [int] = xs[2..4]
+              pr(len(kept))
+              pr(kept[0])
+              pr(tail[1])
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["2", "3", "4"],
+        )
+
+    def test_list_slice_clamps_endpoints(self):
+        src = textwrap.dedent("""\
+            go {
+              val xs = [10, 20, 30]
+              val a = xs[-5..2]
+              val b = xs[2..99]
+              val c = xs[99..100]
+              pr(len(a))
+              pr(a[1])
+              pr(len(b))
+              pr(b[0])
+              pr(len(c))
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["2", "20", "1", "30", "0"],
+        )
+
+    def test_list_ins_rmv_out_of_bounds(self):
+        for src in (
+            "go { var xs = [1, 2]; xs = ins(xs, -1, 0); pr(len(xs)) }",
+            "go { var xs = [1, 2]; xs = ins(xs, 3, 0); pr(len(xs)) }",
+            "go { var xs = [1, 2]; xs = rmv(xs, -1); pr(len(xs)) }",
+            "go { var xs = [1, 2]; xs = rmv(xs, 2); pr(len(xs)) }",
+        ):
+            with self.subTest(src=src):
+                bin_path, code, log = compile_src(src)
+                self.assertEqual(code, 0, log)
+                rc, _, err = run_bin(bin_path)
+                self.assertNotEqual(rc, 0)
+                self.assertIn("index out of bounds", err)
+
+    def test_record_find_count_and_filter(self):
+        src = textwrap.dedent("""\
+            Item { value: long }
+            go {
+              val a = Item { value: 1 }
+              val b = Item { value: 2 }
+              val xs: [Item] = [a, b, a]
+              pr(find(xs, a))
+              pr(count(xs, a))
+              val kept = fltr(xs, |x| x.value > 1)
+              pr(len(kept))
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["0", "2", "1"],
+        )
+
+    def test_filter_rejects_bad_predicate(self):
+        for src, expected in (
+            (
+                "go { val xs = [1, 2]; fltr(xs, |a, b| a + b) }",
+                "fltr predicate expects 1 parameter",
+            ),
+            (
+                "go { val xs = [1, 2]; fltr(xs, |a| a + 1) }",
+                "fltr predicate returns 'long', expected 'bool'",
+            ),
+        ):
+            _, code, log = compile_src(src)
+            self.assertNotEqual(code, 0)
+            self.assertIn(expected, log)
+
+    def test_map_remove(self):
+        src = textwrap.dedent("""\
+            go {
+              var m: {str: long} = {:}
+              m["a"] = 1
+              m["b"] = 2
+              m = rmv(m, "a")
+              pr(len(m))
+              pr(has(m, "a"))
+              pr(m["b"])
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["1", "false", "2"],
+        )
+
+    def test_map_remove_str_value(self):
+        src = textwrap.dedent("""\
+            go {
+              var m: {str: str} = {:}
+              m["a"] = "one"
+              m["b"] = "two"
+              m = rmv(m, "b")
+              pr(len(m))
+              pr(m["a"])
+              pr(has(m, "b"))
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["1", "one", "false"],
+        )
+
+    def test_first_last_empty_abort(self):
+        for helper in ("first", "last"):
+            bin_path, code, log = compile_src(
+                f"go {{ val xs: [long] = []; {helper}(xs) }}"
+            )
+            self.assertEqual(code, 0, log)
+            rc, _, err = run_bin(bin_path)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("index out of bounds", err)
+
+    def test_unknown_record_constructor_location(self):
+        _, code, log = compile_src(
+            "go Missing { value: 1 }"
+        )
+        self.assertNotEqual(code, 0)
+        self.assertRegex(
+            log,
+            r":1:\d+: unknown record 'Missing'",
+        )
+
     def test_list_of_generic_records(self):
         src = textwrap.dedent("""\
             Box[T] {
