@@ -513,6 +513,7 @@ Slices use half-open ranges and clamp endpoints to the list length.
 `first` and `last` abort on an empty list with the normal index bounds error.
 `find` returns `-1` when no exact match exists. `count` counts exact matches.
 `fltr` evaluates a predicate for each element and returns a new list.
+List `==` and `!=` compare element values and list length.
 
 List spread:
 

@@ -673,6 +673,17 @@ class CodeGen:
                 if e.op == '!=':
                     cmp = f"(!{cmp})"
                 return cmp, "bool"
+            if e.op in ('==', '!=' ) and (
+                (isinstance(lt, str) and lt.startswith('list_'))
+                or (isinstance(rt, str) and rt.startswith('list_'))
+            ):
+                if lt.startswith('list_') and rt.startswith('list_'):
+                    elem = lt[5:]
+                    suffix = self.rt_num(elem)
+                    cmp = f"list_eq_{suffix}({l}, {r})"
+                    if e.op == '!=':
+                        cmp = f"(!({cmp}))"
+                    return cmp, "bool"
             return f"({l} {e.op} {r})", ("bool" if e.op in ('==','!=','<','>','<=','>=','&&','||') else "long")
         if isinstance(e, AwaitExpr):
             if getattr(e, 'loop', False):
@@ -2679,6 +2690,13 @@ class CodeGen:
                 "if (memcmp(&list.d[i], &value, sizeof(value)) == 0) count++; "
                 "return count; }"
             )
+            out.append(
+                f"static int64_t list_eq_{iface_name}(List_{iface_name} a, List_{iface_name} b) {{ "
+                "if (a.n != b.n) return 0; "
+                "for (int64_t i = 0; i < a.n; i++) "
+                "if (memcmp(&a.d[i], &b.d[i], sizeof(a.d[i])) != 0) return 0; "
+                "return 1; }"
+            )
             out.append("")
         self.interface_helpers = {}
         # Build adapters for every concrete record satisfying an interface.
@@ -2817,6 +2835,13 @@ class CodeGen:
                 "for (int64_t i = 0; i < list.n; i++) "
                 "if (memcmp(&list.d[i], &value, sizeof(value)) == 0) count++; "
                 "return count; }"
+            )
+            out.append(
+                f"static int64_t list_eq_{c_name}(List_{c_name} a, List_{c_name} b) {{ "
+                "if (a.n != b.n) return 0; "
+                "for (int64_t i = 0; i < a.n; i++) "
+                "if (memcmp(&a.d[i], &b.d[i], sizeof(a.d[i])) != 0) return 0; "
+                "return 1; }"
             )
             out.append(
                 f"static {list_name} list_ins_{c_name}({list_name} list, int64_t index, {c_name} value) {{ "

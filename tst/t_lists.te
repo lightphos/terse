@@ -112,3 +112,18 @@ fn t_spread_named_filter_and_str_map_remove() {
   tst.eq(words["a"], "one")
   tst.eq(has(words, "b"), false)
 }
+
+fn t_list_equality_and_map_missing_remove() {
+  val a = [1, 2]
+  val b = [1, 2]
+  val c = [1, 3]
+  tst.eq(a == b, true)
+  tst.eq(a != c, true)
+  tst.eq(["x", "y"] == ["x", "y"], true)
+
+  var m: {str: long} = {:}
+  m["a"] = 1
+  m = rmv(m, "missing")
+  tst.eq(len(m), 1)
+  tst.eq(m["a"], 1)
+}

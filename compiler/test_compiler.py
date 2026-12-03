@@ -620,6 +620,39 @@ class TestStringsLists(unittest.TestCase):
             ["2", "3"],
         )
 
+    def test_list_equality(self):
+        for src in (
+            "go { val a = [1, 2]; val b = [1, 2]; pr(a == b); pr(a != [1, 3]) }",
+            "go { val a = [\"x\", \"y\"]; val b = [\"x\", \"y\"]; pr(a == b); pr(a != [\"x\", \"z\"]) }",
+        ):
+            bin_path, code, log = compile_src(src)
+            self.assertEqual(code, 0, log)
+            rc, out, err = run_bin(bin_path)
+            self.assertEqual(rc, 0, err)
+
+    def test_map_remove_missing_key_and_wrong_key(self):
+        src = textwrap.dedent("""\
+            go {
+              var m: {str: long} = {:}
+              m["a"] = 1
+              m = rmv(m, "missing")
+              pr(len(m))
+              pr(m["a"])
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(
+            [line for line in out.splitlines() if line],
+            ["1", "1"],
+        )
+
+        _, code, log = compile_src(
+            "go { var m: {str: long} = {:}; m = rmv(m, 42) }"
+        )
+        self.assertNotEqual(code, 0)
+        self.assertIn("map key", log)
+
     def test_first_last_empty_abort(self):
         for helper in ("first", "last"):
             bin_path, code, log = compile_src(

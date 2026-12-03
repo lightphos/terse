@@ -1367,6 +1367,14 @@ static List_str list_concat_str(List_str a, List_str b) {
   return out;
 }
 
+static int64_t list_eq_str(List_str a, List_str b) {
+  if (a.n != b.n) return 0;
+  for (int64_t i = 0; i < a.n; i++) {
+    if (strcmp(a.d[i] ? a.d[i] : "", b.d[i] ? b.d[i] : "") != 0) return 0;
+  }
+  return 1;
+}
+
 /* Width-accurate numeric lists */
 #define TERSE_DECL_LIST(Name, CType) \
 typedef struct { CType *d; int64_t n; int64_t cap; } List_##Name; \
@@ -1427,6 +1435,11 @@ static int64_t list_find_##Name(List_##Name L, CType value) { \
   for (int64_t j = 0; j < L.n; j++) if (L.d[j] == value) return j; \
   return -1; \
 } \
+static int64_t list_eq_##Name(List_##Name a, List_##Name b) { \
+  if (a.n != b.n) return 0; \
+  for (int64_t i = 0; i < a.n; i++) if (a.d[i] != b.d[i]) return 0; \
+  return 1; \
+} \
 static int64_t list_count_##Name(List_##Name L, CType value) { \
   int64_t count = 0; \
   for (int64_t j = 0; j < L.n; j++) if (L.d[j] == value) count++; \
@@ -1467,6 +1480,7 @@ static List_char list_rmv_char(List_char L, int64_t i) { return list_rmv_i8(L, i
 static List_char list_slice_char(List_char L, int64_t start, int64_t end) { return list_slice_i8(L, start, end); }
 static int64_t list_find_char(List_char L, int8_t v) { return list_find_i8(L, v); }
 static int64_t list_count_char(List_char L, int8_t v) { return list_count_i8(L, v); }
+static int64_t list_eq_char(List_char a, List_char b) { return list_eq_i8(a, b); }
 
 
 
