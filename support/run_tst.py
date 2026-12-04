@@ -120,6 +120,8 @@ def main() -> int:
             n = n[:-3]
         norm.append(n)
 
+    (root / "tmp").mkdir(exist_ok=True)
+
     print(f"Running {len(norm)} test(s)  OUT={out_dir()}")
     failed = []
     for i, name in enumerate(norm, 1):
