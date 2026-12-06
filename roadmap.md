@@ -22,20 +22,23 @@ The repo is at a meaningful working baseline: the host compiler is active, the u
 - Bootstrap path for `tc.te` (stage0 → stage1)
 - Docs: `SPEC.md`, `BNF.md`, compiler tests in `compiler/test_compiler.py`
 
-### Review notes folded into the roadmap
+### Semantic freeze review (resolved)
 
-These are the main non-trivial issues still worth tracking:
+The semantic freeze is now documented in `SPEC.md`:
 
-- Container value semantics: document whether list/map values are copied, shared, or otherwise alias-safe.
-- `env()` contract: specify process scope, persistence behavior, setter return semantics, and error handling.
-- Trait dispatch model: clarify whether dispatch is monomorphized, vtable-based, or adapter-based.
-- Generic pattern names: decide the stable naming strategy for generated constructor and pattern-arm identifiers.
-- Lambda capture semantics: document supported captures and restrictions for nested functions.
-- Error recovery: improve diagnostics beyond the current fail-fast abort model.
-- Backend abstraction: decide whether a C-only pipeline remains acceptable or whether an internal IR is worth introducing.
-- Documentation hygiene: keep README, AGENTS, roadmap, and the language spec aligned on the canonical file names and status.
+- Containers are value-like across bindings and assignments.
+- Integer overflow and division-by-zero are checked runtime errors.
+- `go` is the only executable entrypoint; `ret` belongs to the enclosing function.
+- Closures copy outer values when created.
+- Missing map keys, list bounds, string coercion, and pattern catch-all behavior are specified.
 
-These issues are not blockers for the current working baseline, but they are the highest-value semantic and docs work for the next stabilization pass.
+Remaining platform and compiler-work items:
+
+- `env()` persistence and return semantics remain documented only as process environment behavior.
+- Trait dispatch remains implementation-defined until the typed-IR/backend milestone.
+- Generic pattern names remain implementation detail pending demangled stable names.
+- Error recovery remains fail-fast for hard compiler errors.
+- Backend abstraction remains a planned architectural milestone.
 
 ---
 

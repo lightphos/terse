@@ -138,6 +138,66 @@ static void terse_err(const char *message) {
   exit(1);
 }
 
+static int64_t terse_i64_add(int64_t a, int64_t b) {
+  int64_t r;
+  if (__builtin_add_overflow(a, b, &r)) terse_err("integer overflow");
+  return r;
+}
+
+static int64_t terse_i64_sub(int64_t a, int64_t b) {
+  int64_t r;
+  if (__builtin_sub_overflow(a, b, &r)) terse_err("integer overflow");
+  return r;
+}
+
+static int64_t terse_i64_mul(int64_t a, int64_t b) {
+  int64_t r;
+  if (__builtin_mul_overflow(a, b, &r)) terse_err("integer overflow");
+  return r;
+}
+
+static int64_t terse_i64_div(int64_t a, int64_t b) {
+  if (b == 0) terse_err("division by zero");
+  if (a == INT64_MIN && b == INT64_C(-1)) terse_err("integer overflow");
+  return a / b;
+}
+
+static int64_t terse_i64_mod(int64_t a, int64_t b) {
+  if (b == 0) terse_err("division by zero");
+  if (a == INT64_MIN && b == INT64_C(-1)) terse_err("integer overflow");
+  return a % b;
+}
+
+static int32_t terse_i32_add(int32_t a, int32_t b) {
+  int32_t r;
+  if (__builtin_add_overflow(a, b, &r)) terse_err("integer overflow");
+  return r;
+}
+
+static int32_t terse_i32_sub(int32_t a, int32_t b) {
+  int32_t r;
+  if (__builtin_sub_overflow(a, b, &r)) terse_err("integer overflow");
+  return r;
+}
+
+static int32_t terse_i32_mul(int32_t a, int32_t b) {
+  int32_t r;
+  if (__builtin_mul_overflow(a, b, &r)) terse_err("integer overflow");
+  return r;
+}
+
+static int32_t terse_i32_div(int32_t a, int32_t b) {
+  if (b == 0) terse_err("division by zero");
+  if (a == INT32_MIN && b == -1) terse_err("integer overflow");
+  return a / b;
+}
+
+static int32_t terse_i32_mod(int32_t a, int32_t b) {
+  if (b == 0) terse_err("division by zero");
+  if (a == INT32_MIN && b == -1) terse_err("integer overflow");
+  return a % b;
+}
+
 
 #ifdef _WIN32
   #define WIN32_LEAN_AND_MEAN

@@ -16,6 +16,23 @@ This document is the **language contract** aligned with `BNF.md` and the **Pytho
 - Modules with explicit `pub` exports (enums public by default).
 - Prefer working examples and a green test suite over a complete academic feature set.
 
+### 1.1 Semantic freeze
+
+The following rules are normative for conforming host programs:
+
+- An executable has exactly one `go` entrypoint. Top-level statements outside `go` are compile errors; `fn main` is not an entrypoint.
+- Blocks execute statements in order. The block value is the last expression, or `0` for an empty block.
+- `ret expr` and bare `ret` return from the nearest enclosing function. A bare last expression yields a block value and does not return early.
+- Lists, maps, and records use value-like binding semantics. An assignment or binding creates an independent container value; mutating a variable does not mutate a previously bound variable. Container-returning operations (`+`, `ins`, `rmv`, slice, `map`, `fltr`) return new values.
+- Scalar fields of records and scalar/list elements are copied by value. The language does not expose C pointer identity or ownership aliases.
+- Lambdas capture outer `val`/`var` locals by value when the lambda is created. Later source-variable mutation does not update the capture.
+- Integer arithmetic on `int` and `long` is checked. Overflow, division by zero, and signed minimum divided by `-1` abort as runtime errors (`integer overflow` or `division by zero`).
+- Integer literals are `long` unless a narrower type is declared or inferred at the boundary.
+- Integer types mix freely and promote to the wider/float type for mixed arithmetic. `flt`/`dbl` arithmetic follows the C implementation’s floating-point model; NaN and infinity are backend-supported IEEE behavior where the platform provides it.
+- `str` does not participate in arithmetic. It concatenates with `str`, `long`, and `bool`; these are explicit string-coercion rules. Other numeric/string operations are type errors.
+- Missing list elements and invalid list/tuple indexes are runtime bounds errors. Missing map keys return `0` for `{str:long}` and `""` for `{str:str}`; `has` is the absence check.
+- Pattern matches are exact: `_` is the catch-all pattern. In `if` pattern arms, missing patterns are not compile-time exhaustive unless a `_` arm is present.
+
 ---
 
 ## 2. Lexical Structure
@@ -79,7 +96,7 @@ Canonical names only (no aliases):
 | `flt` | `float` | 32-bit float |
 | `dbl` | `double` | **default** for float literals |
 
-Integer types mix freely; int↔float promotes toward float. `str` does not mix with numbers (type error).
+Integer types mix freely; int↔float promotes toward float. `str` does not mix with arithmetic operators. It has a defined coercion-only `+` surface for `str + str`, `str + long`, `long + str`, `str + bool`, and `bool + str`; other numeric/string combinations are type errors.
 
 ### Composite
 | Form | Example | Notes |
@@ -535,6 +552,8 @@ Missing keys are no-ops. The key must be `str`.
 `+`, `ins`, `rmv`, slices, `map`, and `fltr` return new lists. Scalar and
 string elements are copied; record elements are C structs and are copied as
 values. Lists do not expose shared in-place mutation through these helpers.
+Bindings and assignments copy container values. This is a frozen value-like
+model, not C pointer sharing.
 
 ### Limited / not part of the freeze
 `json` (limited), list `map`, minimal `http.serve` (limited). SQL/`db` is **disabled** in lean builds.

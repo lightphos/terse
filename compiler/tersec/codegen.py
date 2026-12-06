@@ -673,6 +673,13 @@ class CodeGen:
                 if e.op == '!=':
                     cmp = f"(!{cmp})"
                 return cmp, "bool"
+            if lt in ('long', 'int') and rt in ('long', 'int'):
+                width = 'i64' if lt == 'long' or rt == 'long' else 'i32'
+                if e.op in ('+', '-', '*', '/', '%'):
+                    op_name = {'+': 'add', '-': 'sub', '*': 'mul', '/': 'div', '%': 'mod'}[e.op]
+                    c_left = f"(({ 'int64_t' if width == 'i64' else 'int32_t' })({l}))"
+                    c_right = f"(({ 'int64_t' if width == 'i64' else 'int32_t' })({r}))"
+                    return f"terse_{width}_{op_name}({c_left}, {c_right})", 'long' if width == 'i64' else 'int'
             if e.op in ('==', '!=' ) and (
                 (isinstance(lt, str) and lt.startswith('list_'))
                 or (isinstance(rt, str) and rt.startswith('list_'))

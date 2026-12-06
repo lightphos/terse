@@ -736,6 +736,81 @@ class TestStringsLists(unittest.TestCase):
                 self.assertIn("len 2", err)
 
 
+class TestSemanticFreeze(unittest.TestCase):
+    def test_go_is_the_only_entrypoint_and_top_level_is_rejected(self):
+        for src in (
+            "go 1\ngo 2",
+            "pr(1)\ngo 2",
+            "fn main() -> long = 1\ngo 1",
+        ):
+            _, code, log = compile_src(src)
+            self.assertNotEqual(code, 0, src)
+
+    def test_ret_returns_from_enclosing_function_not_block(self):
+        src = textwrap.dedent("""\
+            fn choose(stop: bool) -> long {
+              if stop { ret 7 }
+              8
+            }
+            go choose(true)
+        """)
+        assert_result(self, src, "7")
+
+    def test_list_operations_return_values_without_mutating_source(self):
+        src = textwrap.dedent("""\
+            go {
+              val xs = [1, 2]
+              val ys = xs + 3
+              pr(xs)
+              pr(ys)
+              0
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line], ["[1, 2]", "[1, 2, 3]"])
+
+    def test_map_bindings_do_not_share_mutations(self):
+        src = textwrap.dedent("""\
+            go {
+              val a: {str: long} = {:}
+              val b = a
+              a["x"] = 42
+              pr(b["x"])
+              0
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line], ["0"])
+
+    def test_string_concat_has_one_defined_coercion_surface(self):
+        src = textwrap.dedent("""\
+            go {
+              pr("n=" + 42)
+              pr(true + "?")
+              0
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line], ["n=42", "true?"])
+
+    def test_integer_overflow_is_a_runtime_error(self):
+        bin_path, code, log = compile_src("go 9223372036854775807 + 1")
+        self.assertEqual(code, 0, log)
+        rc, _, err = run_bin(bin_path)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("integer overflow", err)
+
+    def test_division_by_zero_is_a_runtime_error(self):
+        bin_path, code, log = compile_src("go 10 / 0")
+        self.assertEqual(code, 0, log)
+        rc, _, err = run_bin(bin_path)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("division by zero", err)
+
+
 class TestEntryPoints(unittest.TestCase):
     def test_go_empty(self):
         assert_result(self, "go()", "0")
