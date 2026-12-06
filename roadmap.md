@@ -22,7 +22,7 @@ The repo is at a meaningful working baseline: the host compiler is active, the u
 - Bootstrap path for `tc.te` (stage0 → stage1)
 - Docs: `SPEC.md`, `BNF.md`, compiler tests in `compiler/test_compiler.py`
 
-### Semantic freeze review (resolved)
+### Semantic freeze and Result/Option review (resolved)
 
 The semantic freeze is now documented in `SPEC.md`:
 
@@ -31,6 +31,12 @@ The semantic freeze is now documented in `SPEC.md`:
 - `go` is the only executable entrypoint; `ret` belongs to the enclosing function.
 - Closures copy outer values when created.
 - Missing map keys, list bounds, string coercion, and pattern catch-all behavior are specified.
+
+Standard recoverable values now have a host std slice:
+
+- `std.option`: `Option { Some(long), None }` with `some`, `none`, and `unwrap_or`.
+- `std.result`: `Result { Ok(long), Err(str) }` with `ok`, `err`, and `unwrap_or`.
+- `err(message)` / `trap` remain separate exceptional control flow.
 
 Remaining platform and compiler-work items:
 

@@ -318,6 +318,14 @@ class TypeChecker:
             )
             if mangled:
                 return mangled
+        if typ.name in self.generic_enums:
+            mangled = self.specialize_enum(
+                typ.name,
+                [_type_node_name(arg) for arg in typ.args],
+                getattr(self, 'prog', None),
+            )
+            if mangled:
+                return mangled
         return _norm_type_name(typ)
 
     def _infer_generic_args(self, g, arg_types):
@@ -405,6 +413,24 @@ class TypeChecker:
             if hasattr(e, 'items'):
                 for it in e.items:
                     walk(it)
+            if hasattr(e, 'obj'):
+                obj = getattr(e, 'obj')
+                if isinstance(obj, Index) and isinstance(obj.coll, Var):
+                    if isinstance(obj.idx, Var) and obj.idx.name in mapping:
+                        obj.idx = Var(mapping[obj.idx.name])
+                    elif isinstance(obj.idx, ListLit):
+                        for item in obj.idx.items:
+                            if isinstance(item, Var) and item.name in mapping:
+                                item.name = mapping[item.name]
+                walk(obj)
+            if hasattr(e, 'arms'):
+                for arm in getattr(e, 'arms'):
+                    if hasattr(arm, 'pattern') and hasattr(arm.pattern, 'name'):
+                        for tp, concrete in mapping.items():
+                            arm.pattern.name = arm.pattern.name.replace(tp, concrete)
+                    if hasattr(arm, 'guard'):
+                        walk(arm.guard)
+                    walk(arm.value)
         walk(nf.body)
         ats = [self._declared_type_name(p.typ) if p.typ else 'long' for p in nf.params]
         ret = self._declared_type_name(nf.ret) if nf.ret else 'long'

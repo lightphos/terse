@@ -1276,6 +1276,21 @@ class TestTypeAliases(unittest.TestCase):
 
 
 class TestEnums(unittest.TestCase):
+    def test_std_option_and_result_helpers(self):
+        src = textwrap.dedent("""\
+            use std.option
+            use std.result
+            go {
+              pr(option.unwrap_or(option.some(9), 0))
+              pr(option.unwrap_or(option.none(), 7))
+              pr(result.unwrap_or(result.ok(3), -1))
+              pr(result.unwrap_or(result.err("nope"), -1))
+            }
+        """)
+        rc, out, err = compile_and_run(src)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line], ["9", "7", "3", "-1"])
+
     def test_option_pattern(self):
         src = textwrap.dedent("""\
             en Option {

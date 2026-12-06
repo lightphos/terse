@@ -1,0 +1,15 @@
+// Long success or string error value.
+en Result {
+  Ok(long),
+  Err(str)
+}
+
+pub fn ok(value: long) -> Result = Result.Ok(value)
+
+pub fn err(message: str) -> Result = Result.Err(message)
+
+pub fn unwrap_or(value: Result, fallback: long) -> long =
+  if value {
+    Result.Ok(item) => item
+    Result.Err(message) => fallback
+  }

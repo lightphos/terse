@@ -84,6 +84,10 @@ def _rewrite_module_expr(e, local_functions, imported_modules):
                 # Process execution is lowered directly to the C runtime.
                 if builtin_module == 'prc' and e.field in exports:
                     return Member(Var('prc'), e.field)
+                if builtin_module in ('tst', 'io', 'sock', 'fs', 'tim', 'time'):
+                    return Member(Var(builtin_module), e.field)
+                if e.field in exports:
+                    return Var(exports[e.field])
                 return Member(Var(builtin_module), e.field)
             if e.field not in exports:
                 raise SyntaxError(f"module '{e.obj.name}' has no function '{e.field}'")
@@ -531,6 +535,16 @@ def _load_source_modules(program, source_path):
                     imported_functions[function.name] = function
                 for fx in module.get('fixes') or []:
                     imported_fixes.append(fx)
+                for rec in module.get('recs') or []:
+                    imported_recs.append(rec)
+                for m in module.get('methods') or []:
+                    imported_methods.append(m)
+                for sg in module.get('sigs') or []:
+                    imported_sigs.append(sg)
+                for en in module.get('enums') or []:
+                    imported_enums.append(en)
+                for alias in module.get('aliases') or []:
+                    imported_aliases.append(alias)
                 continue
             namespaces[use.alias] = {'__builtin_module__': builtin}
             continue

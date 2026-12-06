@@ -498,6 +498,32 @@ err(message)             // raise a string error; caught by the nearest trap
 
 `use std.err` makes the error API explicit; `err(message)` is also available as a host builtin.
 
+### `std.option`
+
+`use std.option` provides a conventional optional `long` value:
+
+```
+option.some(9)       // Option.Some(9)
+option.none()        // Option.None
+option.unwrap_or(value, fallback) -> long
+```
+
+The module exports `Option { Some(long), None }`. It is a data enum, not an
+implicit exception mechanism. Use pattern matching or `unwrap_or` to consume it.
+
+### `std.result`
+
+`use std.result` provides a conventional `long` success or `str` error value:
+
+```
+result.ok(3)                    // Result.Ok(3)
+result.err("nope")              // Result.Err("nope")
+result.unwrap_or(value, fallback) -> long
+```
+
+The module exports `Result { Ok(long), Err(str) }`. `err` and `trap` are separate:
+`err(message)` raises exceptional control flow; `Result` carries recoverable data.
+
 ### `std.tst`
 ```
 tst.eq(got, expected)      // fail if unequal
