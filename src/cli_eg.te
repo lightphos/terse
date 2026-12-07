@@ -1,0 +1,39 @@
+// Combined CLI example: argv + env + fmt
+//   python3 compiler/tersec.py build src/cli_eg.te -o out/cli_eg
+//   ./out/cli_eg Alice
+//   GREETING=Welcome ./out/cli_eg Bob
+//   ./out/cli_eg --help
+
+fn printHelp() {
+  pr("Usage: cli_eg [--help] [name]")
+  pr("")
+  pr("Arguments:")
+  pr("  name       Name to greet (defaults to world)")
+  pr("")
+  pr("Environment:")
+  pr("  GREETING   Greeting prefix (defaults to hello)")
+}
+
+fn resolveName(name: str) -> str {
+  len(name) > 0 ? name : "world"
+}
+
+fn resolveGreeting(greeting: str) -> str {
+  len(greeting) > 0 ? greeting : "hello"
+}
+
+fn formatGreeting(greeting: str, name: str) -> str {
+  fmt(greeting, ", ", name, "!")
+}
+
+go {
+  val argument = arg(1)
+
+  if argument == "--help" {
+    printHelp()
+  } else {
+    val name = resolveName(argument)
+    val greeting = resolveGreeting(env("GREETING"))
+    pr(formatGreeting(greeting, name))
+  }
+}

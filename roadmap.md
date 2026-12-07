@@ -149,7 +149,7 @@ No silent expansion of std without a SPEC/BNF note.
 ### 2.3 Public API defaults review  **Done (host)**
 - Confirmed: `en` public; `fn`/records/`tr`/`fix` private unless `pub` (`pub fix` to export)
 - SPEC §4 quick reference + tests may call non-pub from parallel `src/`
-- Example CLI story: `src/cli_story.te` (`arg` / `env` / `fmt`)
+- Example CLI: `src/cli_eg.te` (`arg` / `env` / `fmt`)
 - **`tc.te`:** update module export filtering when native gains real `use`/`pub` (see §3.3)
 
 ### 2.4 `use` / package paths  **Later**
