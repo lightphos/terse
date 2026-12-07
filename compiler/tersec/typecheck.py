@@ -46,12 +46,39 @@ class TypeChecker:
     def _located(self, line, col, message):
         if self.source_path and line and col:
             return f"{self.source_path}:{line}:{col}: {message}"
+        if self.source_path:
+            return f"{self.source_path}: {message}"
         return message
 
     def _node_location(self, node):
-        line = getattr(node, 'line', 0)
-        col = getattr(node, 'col', 0)
+        """Best-effort source location; walk common child attrs if missing."""
+        if node is None:
+            return 0, 0
+        line = getattr(node, 'line', 0) or 0
+        col = getattr(node, 'col', 0) or 0
+        if line and col:
+            return line, col
+        for attr in (
+            'value', 'expr', 'left', 'right', 'func', 'obj', 'coll', 'cond',
+            'then', 'els', 'target', 'body', 'iterable', 'subject', 'handler',
+        ):
+            child = getattr(node, attr, None)
+            if child is not None and child is not node:
+                cl, cc = self._node_location(child)
+                if cl and cc:
+                    return cl, cc
+        items = getattr(node, 'args', None) or getattr(node, 'items', None) or getattr(node, 'stmts', None)
+        if items:
+            for child in items:
+                cl, cc = self._node_location(child)
+                if cl and cc:
+                    return cl, cc
         return line, col
+
+    def _err(self, node, message):
+        """Append a located type error from an AST node (or None)."""
+        line, col = self._node_location(node)
+        self.errors.append(self._located(line, col, message))
 
     def _check_alternative_types(self, then_expr, else_expr, form):
         then_type = self.check(then_expr)
@@ -233,7 +260,8 @@ class TypeChecker:
             existing = self.overloads.setdefault(f.name, [])
             for pats, pret in existing:
                 if pats == ats:
-                    self.errors.append(
+                    self._err(
+                        f,
                         f"type error: duplicate overload '{f.name}({', '.join(ats)})'"
                     )
                     break
@@ -334,7 +362,8 @@ class TypeChecker:
             if tp not in g.type_params:
                 return True
             if tp in mapping and mapping[tp] != concrete:
-                self.errors.append(
+                self._err(
+                    None,
                     f"type error: cannot infer '{tp}' as both '{mapping[tp]}' and '{concrete}'"
                 )
                 return False
@@ -359,7 +388,8 @@ class TypeChecker:
                     return None
         if len(mapping) != len(g.type_params):
             missing = [t for t in g.type_params if t not in mapping]
-            self.errors.append(
+            self._err(
+                g,
                 f"type error: cannot infer type args for '{g.name}' (need explicit {g.name}[{', '.join(g.type_params)}](...); missing {missing})"
             )
             return None
@@ -370,7 +400,8 @@ class TypeChecker:
         if not g:
             return None
         if len(type_args) != len(g.type_params):
-            self.errors.append(
+            self._err(
+                g,
                 f"type error: '{name}' expects {len(g.type_params)} type arg(s), got {len(type_args)}"
             )
             return None
@@ -381,7 +412,8 @@ class TypeChecker:
                 continue
             for bound in bounds:
                 if not self._trait_satisfied(bound, concrete):
-                    self.errors.append(
+                    self._err(
+                        g,
                         f"type error: '{concrete}' does not satisfy trait bound '{tp}: {bound}'"
                     )
                     return None
@@ -461,7 +493,8 @@ class TypeChecker:
         if not g:
             return None
         if len(type_args) != len(g.type_params):
-            self.errors.append(
+            self._err(
+                g,
                 f"type error: '{name}' expects {len(g.type_params)} type arg(s), got {len(type_args)}"
             )
             return None
@@ -487,7 +520,8 @@ class TypeChecker:
         if not g:
             return None
         if len(type_args) != len(g.type_params):
-            self.errors.append(
+            self._err(
+                g,
                 f"type error: '{name}' expects {len(g.type_params)} type arg(s), got {len(type_args)}"
             )
             return None
@@ -588,7 +622,8 @@ class TypeChecker:
             if isinstance(e.ctor, Var) and e.ctor.name in self.recs:
                 return e.ctor.name
             if isinstance(e.ctor, Var) and e.ctor.name in getattr(self, 'generic_recs', {}):
-                self.errors.append(
+                self._err(
+                    e,
                     f"type error: '{e.ctor.name}' is generic; use {e.ctor.name}[T] {{ ... }}"
                 )
                 return 'long'
@@ -699,13 +734,15 @@ class TypeChecker:
                 if isinstance(lt, str) and (lt.startswith('list_') or lt in ('list', 'List')):
                     if isinstance(rt, str) and (rt.startswith('list_') or rt in ('list', 'List')):
                         if not _types_compatible(lt, rt):
-                            self.errors.append(
+                            self._err(
+                                e,
                                 f"type error: cannot concat '{lt}' and '{rt}'"
                             )
                         return lt if lt.startswith('list_') else rt
                     elem = lt[5:] if lt.startswith('list_') else 'long'
                     if not _types_compatible(elem, rt):
-                        self.errors.append(
+                        self._err(
+                            e,
                             f"type error: cannot push '{rt}' into '{lt}'"
                         )
                     return lt
@@ -716,11 +753,13 @@ class TypeChecker:
             if e.op in ('==', '!=', '<', '>', '<=', '>='):
                 if (isinstance(lt, str) and lt.startswith('list_')) or (isinstance(rt, str) and rt.startswith('list_')):
                     if not _types_compatible(lt, rt, strict_list=True):
-                        self.errors.append(
+                        self._err(
+                            e,
                             f"type error: cannot compare '{lt}' and '{rt}'"
                         )
                 elif (lt == 'str') != (rt == 'str') and lt != rt:
-                    self.errors.append(
+                    self._err(
+                        e,
                         f"type error: cannot compare '{lt}' and '{rt}'"
                     )
                 return 'bool'
@@ -750,7 +789,8 @@ class TypeChecker:
                 return vt
             if self.current_ret is not None and not _types_compatible(self.current_ret, 'long'):
                 fn = self.current_fn or '<fn>'
-                self.errors.append(
+                self._err(
+                    e,
                     f"type error: bare ret is i64 but function '{fn}' returns '{self.current_ret}'"
                 )
             return 'long'
@@ -895,7 +935,8 @@ class TypeChecker:
                             else elem
                         )
                         if ptype != elem:
-                            self.errors.append(
+                            self._err(
+                                e,
                                 f"type error: fltr predicate parameter has type '{ptype}', expected '{elem}'"
                             )
                         old = self.env.copy()
@@ -903,34 +944,40 @@ class TypeChecker:
                         body_type = self.check(predicate.body)
                         self.env = old
                         if body_type != 'bool':
-                            self.errors.append(
+                            self._err(
+                                e,
                                 f"type error: fltr predicate returns '{body_type}', expected 'bool'"
                             )
                 elif isinstance(predicate, Var) and predicate.name in self.function_decls:
                     declarations = self.function_decls[predicate.name]
                     if len(declarations) != 1:
-                        self.errors.append(
+                        self._err(
+                            e,
                             f"type error: fltr predicate '{predicate.name}' must resolve to one function"
                         )
                     else:
                         fn = declarations[0]
                         if len(fn.params) != 1:
-                            self.errors.append(
+                            self._err(
+                                e,
                                 f"type error: fltr predicate '{predicate.name}' expects 1 parameter"
                             )
                         else:
                             ptype = self._declared_type_name(fn.params[0].typ)
                             rtype = self._declared_type_name(fn.ret)
                             if ptype != elem:
-                                self.errors.append(
+                                self._err(
+                                    e,
                                     f"type error: fltr predicate parameter has type '{ptype}', expected '{elem}'"
                                 )
                             if rtype != 'bool':
-                                self.errors.append(
+                                self._err(
+                                    e,
                                     f"type error: fltr predicate returns '{rtype}', expected 'bool'"
                                 )
                 elif arg_types[1] != 'fn':
-                    self.errors.append(
+                    self._err(
+                        e,
                         f"type error: fltr predicate has type '{arg_types[1]}', expected 'fn'"
                     )
                 return coll_type
@@ -993,11 +1040,13 @@ class TypeChecker:
                 return arg_types[0]
             if isinstance(e.func, Var) and e.func.name == 'err':
                 if len(e.args) != 1:
-                    self.errors.append(
+                    self._err(
+                        e,
                         f"type error: function 'err' expects 1 argument(s), got {len(e.args)}"
                     )
                 elif not _types_compatible('str', arg_types[0]):
-                    self.errors.append(
+                    self._err(
+                        e,
                         f"type error: argument 1 of 'err' has type '{arg_types[0]}', expected 'str'"
                     )
                 return 'long'
@@ -1082,7 +1131,8 @@ class TypeChecker:
                             if pts == resolved[0]
                         ]
                     if len(selected) != 1:
-                        self.errors.append(
+                        self._err(
+                            e,
                             f"type error: call to '{n}' is ambiguous with "
                             f"{len(e.args)} argument(s)"
                         )
@@ -1206,7 +1256,8 @@ class TypeChecker:
                         return 'long'
                     expected_count, return_type = signature
                     if len(e.args) != expected_count:
-                        self.errors.append(
+                        self._err(
+                            e,
                             f"type error: string method '{e.func.field}' expects "
                             f"{expected_count} argument(s), got {len(e.args)}"
                         )

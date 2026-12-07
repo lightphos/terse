@@ -272,7 +272,7 @@ class Parser:
         return name, val, typ
 
     def parse_loop(self):
-        self.expect(TT.LP)
+        lp_tok = self.expect(TT.LP)
         # `lp x: xs { body }`  — for-in over list (BNF: lp IDENT ":" expr block)
         if self.match(TT.IDENT):
             if self.i + 1 < len(self.toks) and self.toks[self.i + 1].t == TT.COLON:
@@ -280,7 +280,7 @@ class Parser:
                 self.expect(TT.COLON)
                 iterable = self.parse_expr()
                 body = self.parse_block() if self.match(TT.LBRACE) else self.parse_expr()
-                return ForInExpr(var, iterable, body)
+                return ForInExpr(var, iterable, body, line=lp_tok.line, col=lp_tok.col)
 
         init = None
         cond = None
@@ -306,7 +306,7 @@ class Parser:
             init = None
 
         body = self.parse_block() if self.match(TT.LBRACE) else self.parse_expr()
-        return LoopExpr(init, cond, post, body)
+        return LoopExpr(init, cond, post, body, line=lp_tok.line, col=lp_tok.col)
 
     def parse_block(self):
         self.expect(TT.LBRACE)
@@ -346,7 +346,7 @@ class Parser:
         return body if body is not None else IntLit(0)
 
     def parse_if(self):
-        self.expect(TT.IF)
+        if_tok = self.expect(TT.IF)
         cond = self.parse_expr()
         if self.match(TT.LBRACE):
             save = self.i
@@ -383,7 +383,7 @@ class Parser:
                         raise SyntaxError("pattern-style if cannot use 'else if'; use '_ =>' or a final else block")
                     els = self.parse_block() if self.match(TT.LBRACE) else self.parse_expr()
                     arms.append(MatchArm(Wildcard(), None, els))
-                return MatchExpr(cond, arms)
+                return MatchExpr(cond, arms, line=if_tok.line, col=if_tok.col)
             self.i = save
             then = self.parse_block()
         else:
@@ -395,7 +395,7 @@ class Parser:
                 els = self.parse_if()
             else:
                 els = self.parse_block() if self.match(TT.LBRACE) else self.parse_expr()
-        return IfExpr(cond, then, els)
+        return IfExpr(cond, then, els, line=if_tok.line, col=if_tok.col)
 
     def parse_pattern(self):
         t = self.cur()
@@ -532,7 +532,7 @@ class Parser:
         raise SyntaxError(f"unexpected {t.t.name} ('{t.v}') at {t.line}:{t.col}")
 
     def parse_list(self):
-        self.expect(TT.LBRACK)
+        lb = self.expect(TT.LBRACK)
         items = []
         while not self.match(TT.RBRACK):
             if self.match(TT.SPREAD):
@@ -542,7 +542,7 @@ class Parser:
                 items.append(self.parse_expr())
             if self.match(TT.COMMA): self.adv()
         self.expect(TT.RBRACK)
-        return ListLit(items)
+        return ListLit(items, line=lb.line, col=lb.col)
 
     def parse_ret(self):
         ret_tok = self.expect(TT.RET)
@@ -579,7 +579,7 @@ class Parser:
         if self.match(TT.COLON):
             self.adv()
             self.expect(TT.RBRACE)
-            return MapLit([])
+            return MapLit([], line=self.toks[save].line, col=self.toks[save].col)
         if self.match(TT.RBRACE):
             self.adv()
             return IntLit(0)
@@ -602,14 +602,14 @@ class Parser:
                     v = self.parse_expr()
                     entries.append((k, v))
                 self.expect(TT.RBRACE)
-                return MapLit(entries)
+                return MapLit(entries, line=self.toks[save].line, col=self.toks[save].col)
         except Exception:
             pass
         self.i = save
         return self.parse_block()
 
     def parse_lambda(self):
-        self.expect(TT.PIPE)
+        pipe_tok = self.expect(TT.PIPE)
         ps = []
         while not self.match(TT.PIPE):
             name = self.expect(TT.IDENT).v
@@ -618,7 +618,7 @@ class Parser:
             ps.append(Param(name, typ))
             if self.match(TT.COMMA): self.adv()
         self.expect(TT.PIPE)
-        return Lambda(ps, self.parse_expr())
+        return Lambda(ps, self.parse_expr(), line=pipe_tok.line, col=pipe_tok.col)
 
     def parse_postfix(self):
         e = self.parse_primary()
@@ -658,7 +658,7 @@ class Parser:
                 self.expect(TT.RPAREN)
                 e = Call(e, args, line=call_tok.line, col=call_tok.col)
             elif self.match(TT.LBRACK):
-                self.adv()
+                lb = self.adv()
                 first = self.parse_expr()
                 if self.match(TT.DOT) and self.i + 1 < len(self.toks) \
                         and self.toks[self.i + 1].t == TT.DOT:
@@ -666,7 +666,7 @@ class Parser:
                     self.adv()
                     last = self.parse_expr()
                     self.expect(TT.RBRACK)
-                    e = SliceExpr(e, first, last)
+                    e = SliceExpr(e, first, last, line=lb.line, col=lb.col)
                 else:
                     parts = [first]
                     while self.match(TT.COMMA):
@@ -674,23 +674,24 @@ class Parser:
                         parts.append(self.parse_expr())
                     self.expect(TT.RBRACK)
                     if len(parts) == 1:
-                        e = Index(e, parts[0])
+                        e = Index(e, parts[0], line=lb.line, col=lb.col)
                     else:
-                        e = Index(e, ListLit(parts))
+                        e = Index(e, ListLit(parts), line=lb.line, col=lb.col)
             else:
                 break
         return e
 
     def parse_unary(self):
         if self.match(TT.AWAIT_LOOP):
-            self.adv()
-            return AwaitExpr(self.parse_unary(), loop=True)
+            tok = self.adv()
+            return AwaitExpr(self.parse_unary(), loop=True, line=tok.line, col=tok.col)
         if self.match(TT.AWAIT):
-            self.adv()
-            return AwaitExpr(self.parse_unary(), loop=False)
+            tok = self.adv()
+            return AwaitExpr(self.parse_unary(), loop=False, line=tok.line, col=tok.col)
         if self.match(TT.NOT, TT.MINUS):
-            op = self.adv().v
-            return Unary(op, self.parse_unary())
+            tok = self.adv()
+            op = '!' if tok.t == TT.NOT else tok.v
+            return Unary(op, self.parse_unary(), line=tok.line, col=tok.col)
         return self.parse_postfix()
 
     def parse_mul(self):
@@ -729,11 +730,11 @@ class Parser:
     def parse_ternary(self):
         l = self.parse_or()
         if self.match(TT.QUESTION):
-            self.adv()
+            q_tok = self.adv()
             then = self.parse_expr()
             self.expect(TT.COLON)
             els = self.parse_ternary()
-            return TernaryExpr(l, then, els)
+            return TernaryExpr(l, then, els, line=q_tok.line, col=q_tok.col)
         return l
 
     def parse_assign(self):
@@ -975,4 +976,9 @@ class Parser:
             self.adv(); ret = self.parse_type()
         if self.match(TT.ASSIGN): self.adv()
         body = self.parse_expr()
-        return FnDecl(name, params, ret, body, type_params=type_params, type_param_bounds=type_param_bounds, is_async=is_async, is_async_loop=is_async_loop)
+        return FnDecl(
+            name, params, ret, body,
+            type_params=type_params, type_param_bounds=type_param_bounds,
+            is_async=is_async, is_async_loop=is_async_loop,
+            line=name_tok.line, col=name_tok.col,
+        )

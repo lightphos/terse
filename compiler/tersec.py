@@ -1004,17 +1004,41 @@ def _tls_hint():
 
 
 def _format_c_backend_failure(source_path, phase, output):
+    """Format gcc/clang failures; surface file:line:col when the driver reports one."""
     details = (output or "").strip().splitlines()
     markers = ("error:", "fatal error:", "undefined reference", "cannot find", "collect2:")
-    error_index = next(
-        (i for i, line in enumerate(details) if any(m in line.lower() for m in markers)),
-        0,
-    )
+    # Prefer lines that look like path:line:col: error: ...
+    loc_re = re.compile(r'^(.+?):(\d+):(?:(\d+):)?\s*(?:fatal )?error:\s*(.*)$', re.I)
+    error_index = None
+    loc_match = None
+    for i, line in enumerate(details):
+        m = loc_re.match(line.strip())
+        if m:
+            error_index = i
+            loc_match = m
+            break
+    if error_index is None:
+        error_index = next(
+            (i for i, line in enumerate(details) if any(m in line.lower() for m in markers)),
+            0,
+        )
     primary = details[error_index] if details else "compiler returned a failure without diagnostics"
-    message = f"C backend {phase} failed for '{source_path}': {primary}"
+    if loc_match:
+        c_file, line_s, col_s, msg = loc_match.group(1), loc_match.group(2), loc_match.group(3), loc_match.group(4)
+        col_part = f":{col_s}" if col_s else ""
+        # Point at the Terse source when possible; still include the C locus.
+        message = (
+            f"C backend {phase} failed for '{source_path}' "
+            f"(at {c_file}:{line_s}{col_part}): {msg.strip()}"
+        )
+    else:
+        message = f"C backend {phase} failed for '{source_path}': {primary}"
     remaining = [line for i, line in enumerate(details) if i != error_index]
     if remaining:
-        message += "\n" + "\n".join(remaining)
+        # Keep the rest, but cap noise
+        message += "\n" + "\n".join(remaining[:12])
+        if len(remaining) > 12:
+            message += f"\n... ({len(remaining) - 12} more lines)"
     return message
 
 

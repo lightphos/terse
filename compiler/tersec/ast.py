@@ -69,12 +69,16 @@ class Binary(Expr):
 class AwaitExpr(Expr):
     value: Expr
     loop: bool = False  # True => ~> event-loop await; False => ~ thread join
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class Unary(Expr):
     op: str
     expr: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -91,11 +95,15 @@ class TrapExpr(Expr):
     expr: Expr
     name: str
     handler: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class TupleLit(Expr):
     items: List[Expr]
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -120,6 +128,8 @@ class IfExpr(Expr):
     cond: Expr
     then: Expr
     els: Optional[Expr]
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -127,6 +137,8 @@ class TernaryExpr(Expr):
     cond: Expr
     then: Expr
     els: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -151,12 +163,16 @@ class JumpExpr(Expr):
     """brk / skip — loop break and continue."""
     kind: str  # 'brk' | 'skip'
     value: Optional[Expr] = None
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class Lambda(Expr):
     params: List[Param]
     body: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -165,6 +181,8 @@ class LoopExpr(Expr):
     cond: Expr
     post: Optional[Expr]
     body: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -172,22 +190,31 @@ class ForInExpr(Expr):
     var: str
     iterable: Expr
     body: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class AssignExpr(Expr):
     target: Expr
     value: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class Block(Expr):
     stmts: List[Expr]
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class ListLit(Expr):
     items: List[Expr]
+    line: int = 0
+    col: int = 0
+
 
 @dataclass
 class SpreadExpr(Expr):
@@ -200,12 +227,16 @@ class SpreadExpr(Expr):
 class MapLit(Expr):
     """Map literal entries as (key_expr, value_expr) pairs. Empty => {:}."""
     entries: List[Tuple[Expr, Expr]]
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
 class Index(Expr):
     coll: Expr
     idx: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -213,6 +244,8 @@ class SliceExpr(Expr):
     value: Expr
     start: Expr
     end: Expr
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -227,6 +260,8 @@ class FnDecl:
     type_param_bounds: dict = field(default_factory=dict)
     is_async: bool = False
     is_async_loop: bool = False  # ~~> event-loop task
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
@@ -352,6 +387,8 @@ class MatchArm:
 class MatchExpr(Expr):
     subject: Expr
     arms: List[MatchArm]
+    line: int = 0
+    col: int = 0
 
 
 @dataclass
