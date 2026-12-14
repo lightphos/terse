@@ -169,6 +169,7 @@ fn scan_op(s: ScanState, source: str, ch: long) -> ScanState {
   } else if ch == 123 { s = scan_one(s, 29, "{")
   } else if ch == 125 { s = scan_one(s, 30, "}")
   } else if ch == 58 { s = scan_one(s, 26, ":")
+  } else if ch == 63 { s = scan_one(s, 33, "?")
   } else if ch == 44 { s = scan_one(s, 31, ",")
   } else if ch == 59 { s = scan_one(s, 32, ";")
   } else if ch == 61 { s = scan_one(s, 28, "=")
@@ -264,8 +265,23 @@ fn parse_type_name(state: ParseState) -> ParseState {
 
 fn parse_expr(state: ParseState) -> ParseState = parse_assign(state)
 
-fn parse_assign(state: ParseState) -> ParseState {
+fn parse_ternary(state: ParseState) -> ParseState {
   state = parse_or(state)
+  if ck(state) == 33 {
+    var cond: long = state.root
+    state = bump(state)
+    state = parse_expr(state)
+    var then_expr: long = state.root
+    if ck(state) == 26 { state = bump(state) }
+    state = parse_ternary(state)
+    var else_expr: long = state.root
+    state = add(state, mkx(22, "?", cond, then_expr, else_expr))
+  }
+  state
+}
+
+fn parse_assign(state: ParseState) -> ParseState {
+  state = parse_ternary(state)
   // loop to allow chained assigns rare; single is enough
   if ck(state) == 28 {
     var left: long = state.root
@@ -897,6 +913,10 @@ fn emit(nodes: [Node], index: long, env: [Binding], functions: [Function]) -> st
       }
     } else if n.kind == 8 {
       out = "if (" + emit(nodes, n.left, env, functions) + ") { " + emit(nodes, n.right, env, functions) + "; } else { " + emit(nodes, n.extra, env, functions) + "; }"
+    } else if n.kind == 22 {
+      out = "(" + emit(nodes, n.left, env, functions) + " ? " +
+        emit(nodes, n.right, env, functions) + " : " +
+        emit(nodes, n.extra, env, functions) + ")"
     } else if n.kind == 2 {
       if n.text == "=" {
         // env("KEY") = value  →  terse_env_set(KEY, value)
@@ -1057,10 +1077,10 @@ fn emit_params(params: [Param], index: long) -> str {
 fn runtime_a() -> str {
   "#if !defined(_WIN32)\n#define _DEFAULT_SOURCE\n#define _POSIX_C_SOURCE 200112L\n#endif\n" +
   "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdbool.h>\n" +
+  "typedef char chr;\n" +
   "#ifndef _WIN32\n#include <unistd.h>\nint setenv(const chr*, const chr*, int);\n#endif\n" +
   "#pragma GCC diagnostic ignored \"-Wunused-function\"\n" +
   "static int did_print = 0;\n" +
-  "typedef int64_t long;\n" +
   "typedef const chr* str;\n" +
   "typedef struct { int64_t kind; const chr* text; } Token;\n" +
   "typedef struct { const chr* name; const chr* typ; } Param;\n" +
@@ -1113,7 +1133,7 @@ fn runtime_c() -> str {
   "static int64_t terse_len_str(const chr* s){return s?(int64_t)strlen(s):0;}\n" +
   "static chr* terse_substr(const chr* s,int64_t start,int64_t len){if(!s)s=\"\";size_t n=strlen(s);if(start<0)start=0;if(start>(int64_t)n)start=n;if(len<0)len=0;if(start+len>(int64_t)n)len=n-start;chr* r=malloc(len+1);memcpy(r,s+start,len);r[len]=0;return r;}\n" +
   "static int64_t terse_str_len(const chr* s){return s?(int64_t)strlen(s):0;}\n" +
-  "static int64_t terse_str_at(const chr* s,int64_t i){return (s&&i>=0&&i<(int64_t)strlen(s))?(int64_t)(unsigned chr)s[i]:0;}\n" +
+  "static int64_t terse_str_at(const chr* s,int64_t i){return (s&&i>=0&&i<(int64_t)strlen(s))?(int64_t)(unsigned char)s[i]:0;}\n" +
   "static int64_t list_len_i64(List_i64 L){return L.n;}\n" +
   "static int64_t list_get_i64(List_i64 L,int64_t i){return L.d[i];}\n" +
   "#define terse_len(x) _Generic((x), const chr*: terse_str_len, chr*: terse_str_len, List_Token: list_len_Token, List_Node: list_len_Node, List_Param: list_len_Param, List_Function: list_len_Function, List_Binding: list_len_Binding, List_i64: list_len_i64, default: list_len_i64)(x)\n" +
