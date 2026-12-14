@@ -20,10 +20,10 @@ This document is the **language contract** aligned with `BNF.md` and the **Pytho
 
 The following rules are normative for conforming host programs:
 
-- An executable has exactly one `go` entrypoint. Top-level statements outside `go` are compile errors; `fn main` is not an entrypoint.
+- An executable has exactly one `go` entrypoint. Top-level statements outside `go` are compile errors.
 - Blocks execute statements in order. The block value is the last expression, or `0` for an empty block.
 - `ret expr` and bare `ret` return from the nearest enclosing function. A bare last expression yields a block value and does not return early.
-- Lists, maps, and records use value-like binding semantics. An assignment or binding creates an independent container value; mutating a variable does not mutate a previously bound variable. Container-returning operations (`+`, `ins`, `rmv`, slice, `map`, `fltr`) return new values.
+- Lists, maps, and records use value-like binding semantics. An assignment or binding creates an independent container value; mutating a variable does not mutate a previously bound variable. Container-returning operations (`+`, `ins`, `rmv`, slice, `map`, `filt`) return new values.
 - Scalar fields of records and scalar/list elements are copied by value. The language does not expose C pointer identity or ownership aliases.
 - Lambdas capture outer `val`/`var` locals by value when the lambda is created. Later source-variable mutation does not update the capture.
 - Integer arithmetic on `int` and `long` is checked. Overflow, division by zero, and signed minimum divided by `-1` abort as runtime errors (`integer overflow` or `division by zero`).
@@ -548,14 +548,14 @@ len(m) -> long
 
 ### Other core builtins
 `pr`, `len`, `arg`, `ins(xs, i, value)`, `rmv(xs, i)`,
-`first(xs)`, `last(xs)`, `find(xs, value)`, `count(xs, value)`, `fltr(xs, predicate)`.
+`first(xs)`, `last(xs)`, `find(xs, value)`, `count(xs, value)`, `filt(xs, predicate)`.
 
 `ins` inserts at a valid index `0..len(xs)` and returns a new list.
 `rmv` removes a valid index `0..len(xs)-1` and returns a new list.
 Slices use half-open ranges and clamp endpoints to the list length.
 `first` and `last` abort on an empty list with the normal index bounds error.
 `find` returns `-1` when no exact match exists. `count` counts exact matches.
-`fltr` evaluates a predicate for each element and returns a new list.
+`filt` evaluates a predicate for each element and returns a new list.
 List `==` and `!=` compare element values and list length.
 
 List spread:

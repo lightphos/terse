@@ -8,10 +8,7 @@ A compact, statically typed language that compiles to native binaries.
 curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
 ```
 
-Places the host compiler in `$HOME/.terse/compiler`, libs in `$HOME/.terse/lib`, and `te` in `$HOME/.terse/bin`. The installer adds that directory to the bash/zsh profile or Windows user PATH.
-
-Currently requires python and C compiler, see below.
-
+Installs `te`, terse tooling.
 
 ## Quick start
 ```bash
@@ -30,10 +27,6 @@ go pr("This is terse!")
 
 ```bash
 # build
-tersec app.te
-```
-or
-```
 te app
 > This is terse!
 ```
@@ -94,7 +87,6 @@ Override the cross-compiler with `MINGW_CC` or `CC`:
 ```bash
 MINGW_CC=x86_64-w64-mingw32-gcc \
 python3 compiler/tersec.py build src/hi.te --target windows -o out/hi
-```
 ```
 
 ## Layout
