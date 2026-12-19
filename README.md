@@ -8,7 +8,16 @@ A compact, statically typed language that compiles to native binaries.
 curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
 ```
 
-Installs `te`, terse tooling.
+From a local clone, run `./install.sh` directly (do not pipe it into another `sh`).
+
+Installs `te`, 
+
+```
+> te -h
+usage: te -b|-r|-t <code>
+or
+       te <code>
+```
 
 ## Quick start
 ```bash
@@ -29,6 +38,10 @@ go pr("This is terse!")
 # build
 te app
 > This is terse!
+
+# output
+> $HOME/.terse/out/hi(.exe) there
+Hi, there! This is terse!
 ```
 
 ## Prerequisites
@@ -38,7 +51,7 @@ te app
 - **OpenSSL development files** (needed for HTTPS; optional otherwise)
 
 ```
-> Goal: Native compiler written in terse which produces machine code
+WIP: Native compiler written in terse 
 ```
 ### Install dependencies
 

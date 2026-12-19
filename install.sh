@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install Terse tools to ~/.terse and put them on PATH via ~/.terse/bin.
 #
-#   curl -fsSL https://raw.githubusercontent.com/<org>/terse/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
 #
 # Or from a local clone:
 #   ./install.sh
@@ -49,6 +49,29 @@ fi
 
 if [ ! -f "${SRC}/compiler/tersec.py" ]; then
   echo "error: compiler/tersec.py not found under ${SRC}" >&2
+  exit 1
+fi
+
+case "$(uname -s 2>/dev/null || echo unknown)" in
+  Darwin)
+    TE_SOURCE="${SRC}/lib/tooling/mac/te"
+    TE_DEST="${BIN_DIR}/te"
+    ;;
+  Linux)
+    TE_SOURCE="${SRC}/lib/tooling/linux/te"
+    TE_DEST="${BIN_DIR}/te"
+    ;;
+  MINGW*|MSYS*|CYGWIN*)
+    TE_SOURCE="${SRC}/lib/tooling/win/te.exe"
+    TE_DEST="${BIN_DIR}/te.exe"
+    ;;
+  *)
+    echo "error: unsupported operating system for the te launcher: $(uname -s 2>/dev/null || echo unknown)" >&2
+    exit 1
+    ;;
+esac
+if [ ! -f "${TE_SOURCE}" ]; then
+  echo "error: platform launcher not found: ${TE_SOURCE}" >&2
   exit 1
 fi
 
@@ -127,12 +150,8 @@ cp "${BIN_DIR}/tc" "${BIN_DIR}/tersec"
 chmod +x "${BIN_DIR}/tersec"
 
 # Install the native `te` launcher.
-if [ ! -f "${SRC}/lib/tooling/te" ]; then
-  echo "error: lib/tooling/te not found under ${SRC}" >&2
-  exit 1
-fi
-cp "${SRC}/lib/tooling/te" "${BIN_DIR}/te"
-chmod +x "${BIN_DIR}/te"
+cp "${TE_SOURCE}" "${TE_DEST}"
+chmod +x "${TE_DEST}"
 
 _add_path_to_profile() {
   _profile=$1
@@ -189,13 +208,14 @@ echo ""
 echo "Installed:"
 echo "  compiler  ${COMPILER_DIR}"
 echo "  libs      ${LIB_DIR}"
-echo "  commands  ${BIN_DIR}/tc, ${BIN_DIR}/tersec, ${BIN_DIR}/te"
+echo "  commands  ${BIN_DIR}/tc, ${BIN_DIR}/tersec, ${TE_DEST}"
 echo ""
 echo "  export TERSE_HOME=\"${TERSE_HOME}\""
 echo ""
 echo "Then:"
 echo "  tc build path/to/app.te -o $HOME/.terse/out/app"
-echo "  $HOME/.terse/out/app(.exe)"
+echo "  $HOME/.terse/out/app"
+echo "  (On Windows, run $HOME/.terse/out/app.exe)"
 echo ""
 
 # Smoke check
