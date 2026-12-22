@@ -202,7 +202,8 @@ No silent expansion of std without a SPEC/BNF note.
 | Bootstrap stage0→stage1 (Linux/macOS, `-O0`) | **Done** | Regression only |
 | CLI: argv source + optional output; default `~/.terse/out/<stem>` | **Done** | — |
 | `env` get/set | **Host + native Done** | — |
-| Width-accurate lists / maps | After host §1.4 stable | Native must compile non-`long` list programs |
+| Typed lists (`long`, `int`, `bool`, `str`) | **Native: Done** | Add element types when a native demo needs them |
+| Maps | Later | Native programs require maps |
 | Numeric types beyond `long` | Later | Same as lists — when demos need `int`/`dbl` in native path |
 | Modules `use` / `pub` | Later | Multi-file native compiles are required |
 | Enums + pattern `if` | Later | Bootstrap or demos need `en` under native |
@@ -288,7 +289,7 @@ Ship host features that move the four usability needles; lift into **`tc.te` onl
 Apply only when a trigger in §3.1 requires the native compiler to gain the feature:
 - [x] **T1** CLI source path and optional output; default `~/.terse/out/<stem>` with environment fallback.
 - [x] **T2** Native environment get/set (`terse_env`, `terse_env_set`).
-- [ ] **T3** Typed list runtime/emission when native demos need list types beyond `[long]` and `[str]`.
+- [x] **T3** Typed list runtime/emission for `[long]`, `[int]`, `[bool]`, and `[str]`, including push, length, indexing, and function parameters/returns.
 - [ ] **T4** Map runtime/emission when native programs require maps.
 - [ ] **T5** Minimal `use` resolver when native must compile multi-file programs.
 - [ ] **T6** Enum/record tags and field access when native programs require them.

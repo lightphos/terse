@@ -81,9 +81,12 @@ bootstrap-verify: tcc
 	@printf '%s\n' 'go { pr(42) }' > $(OUT)/_bv_hi.te
 	@echo "==> stage0 compile"
 	@CC=$(CC) $(STAGE0) $(OUT)/_bv_hi.te $(OUT)/_bv_hi && \
-	  test -f $(OUT)/_bv_hi -o -f $(OUT)/_bv_hi.exe && \
-	  echo "bootstrap-verify: OK" || \
+	  test -f $(OUT)/_bv_hi -o -f $(OUT)/_bv_hi.exe || \
 	  (echo "bootstrap-verify: stage0 failed (use host if OOM on full tc.te)" && exit 1)
+	@echo "==> stage0 typed lists"
+	@CC=$(CC) $(STAGE0) tst/t_native_typed_lists.te $(OUT)/_bv_native_lists
+	@$(PYTHON) -c 'import os,subprocess,sys; p=sys.argv[1]; p=p+".exe" if os.name=="nt" and not os.path.exists(p) else p; r=subprocess.run([p],capture_output=True,text=True); assert r.returncode==0, r.stderr; assert r.stdout=="3\n31\n1\nnative\n", repr(r.stdout)' $(OUT)/_bv_native_lists
+	@echo "bootstrap-verify: OK"
 
 # --- Compile & run apps -------------------------------------------------
 

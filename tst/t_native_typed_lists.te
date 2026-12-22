@@ -1,0 +1,20 @@
+fn append_int(values: [int]) -> [int] {
+  ret push(values, 13)
+}
+
+go {
+  var ints: [int] = []
+  ints = push(ints, 7)
+  ints = push(ints, 11)
+  ints = append_int(ints)
+  pr(len(ints))
+  pr(ints[0] + ints[1] + ints[2])
+
+  var flags: [bool] = []
+  flags = push(flags, true)
+  pr(flags[0])
+
+  var names: [str] = []
+  names = push(names, "native")
+  pr(names[0])
+}

@@ -52,7 +52,9 @@ Hi, there! This is terse!
 
 `compiler/tc.te` is an experimental native subset. Once bootstrapped, it can
 compile simple standalone programs without Python; bootstrapping still needs
-the host compiler and a C toolchain.
+the host compiler and a C toolchain. The native subset supports `[long]`,
+`[int]`, `[bool]`, and `[str]` lists with `push`, `len`, indexing, and typed
+function parameters and returns.
 
 ### Install dependencies
 
