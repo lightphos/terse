@@ -84,7 +84,7 @@ def _rewrite_module_expr(e, local_functions, imported_modules):
                 # Process execution is lowered directly to the C runtime.
                 if builtin_module == 'prc' and e.field in exports:
                     return Member(Var('prc'), e.field)
-                if builtin_module in ('tst', 'io', 'sock', 'fs', 'tim', 'time'):
+                if builtin_module in ('tst', 'io', 'sock', 'fs', 'tim', 'time', 'json'):
                     return Member(Var(builtin_module), e.field)
                 if e.field in exports:
                     return Var(exports[e.field])
@@ -221,7 +221,17 @@ def _auto_test_toplevel(program):
 
 
 
+def _set_program_source_path(program, source_path):
+    source_path = os.path.abspath(source_path) if source_path else None
+    for function in program.funcs:
+        function._source_path = source_path
+    for method in program.methods:
+        method._source_path = source_path
+    return program
+
+
 def _load_source_modules(program, source_path):
+    _set_program_source_path(program, source_path)
     module_root = os.path.realpath(_source_module_root(source_path))
     cache = {}
     loading = set()
@@ -261,7 +271,10 @@ def _load_source_modules(program, source_path):
                         raise SyntaxError(f"cyclic module import involving '{use.path}'")
                     loading.add(module_file)
                     with open(module_file, encoding='utf-8') as module_source:
-                        child = Parser(Lexer(module_source.read()).tokenize()).parse_program()
+                        child = _set_program_source_path(
+                            Parser(Lexer(module_source.read()).tokenize()).parse_program(),
+                            module_file,
+                        )
                     # rec/methods/traits allowed; filtered on export
                     public_functions = ({f.name for f in child.funcs} if _is_test_source(source_path)
                         else {f.name for f in child.funcs if f.public})
@@ -379,7 +392,10 @@ def _load_source_modules(program, source_path):
 
         loading.add(module_file)
         with open(module_file, encoding='utf-8') as module_source:
-            child = Parser(Lexer(module_source.read()).tokenize()).parse_program()
+            child = _set_program_source_path(
+                Parser(Lexer(module_source.read()).tokenize()).parse_program(),
+                module_file,
+            )
         # rec/methods/traits allowed; filtered on export
 
         functions_by_name = {}
@@ -1004,7 +1020,7 @@ def _tls_hint():
 
 
 def _format_c_backend_failure(source_path, phase, output):
-    """Format gcc/clang failures; surface file:line:col when the driver reports one."""
+    """Format gcc/clang failures and prefer Terse source locations when available."""
     details = (output or "").strip().splitlines()
     markers = ("error:", "fatal error:", "undefined reference", "cannot find", "collect2:")
     # Prefer lines that look like path:line:col: error: ...
@@ -1026,11 +1042,20 @@ def _format_c_backend_failure(source_path, phase, output):
     if loc_match:
         c_file, line_s, col_s, msg = loc_match.group(1), loc_match.group(2), loc_match.group(3), loc_match.group(4)
         col_part = f":{col_s}" if col_s else ""
-        # Point at the Terse source when possible; still include the C locus.
-        message = (
-            f"C backend {phase} failed for '{source_path}' "
-            f"(at {c_file}:{line_s}{col_part}): {msg.strip()}"
-        )
+        try:
+            is_terse_location = (
+                os.path.normcase(os.path.abspath(c_file))
+                == os.path.normcase(os.path.abspath(source_path))
+            )
+        except (OSError, TypeError, ValueError):
+            is_terse_location = False
+        if is_terse_location:
+            message = f"C backend {phase} failed at '{c_file}:{line_s}': {msg.strip()}"
+        else:
+            message = (
+                f"C backend {phase} failed for '{source_path}' "
+                f"(at {c_file}:{line_s}{col_part}): {msg.strip()}"
+            )
     else:
         message = f"C backend {phase} failed for '{source_path}': {primary}"
     remaining = [line for i, line in enumerate(details) if i != error_index]

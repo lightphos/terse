@@ -3,7 +3,7 @@
 Living plan for the next work items.  
 **Reference compiler:** `tersec.py` (host) · **Grammar/spec:** `BNF.md`, `SPEC.md` (0.3) · **Native:** `tc.te` (subset)
 
-Status legend: **Done** · **Next** · **Later** · **Parked**
+Status legend: **Done** · **In progress** · **Partial** · **Next** · **Later** · **Parked**
 
 ---
 
@@ -48,13 +48,13 @@ Remaining platform and compiler-work items:
 
 ---
 
-## 1. Next (usable language polish)
+## 1. Usable language polish (Done:host)
 
-Priority order for the **host** — keep `make verify` / tests green.  
-Each item notes when **`tc.te` should be updated** (if at all).
+Host usability-polish items are complete. Native compiler updates remain conditional
+on the triggers listed under §3.
 
 
-### 1.0 Output directory & library cache  **Done (host)**
+### 1.0 Output directory & library cache  **(Done:host)**
 - Default binaries: `~/.terse/out/<name>` (override with absolute `-o` or `TERSE_OUT`)
 - Shared runtime object: `~/.terse/out/lib/terse_rt.o` (built once)
 - Library objects: `tersec.py lib module.te` → `~/.terse/out/lib/<name>.o` (+ `.meta` mtimes)
@@ -64,7 +64,7 @@ Each item notes when **`tc.te` should be updated** (if at all).
 
 **`tc.te`:** lift default out path + argv later (T1); lib linker after host stable (new T9)
 
-### 1.1 Environment API  **Done (host)**
+### 1.1 Environment API  **(Done:host)**
 ```terse
 env("KEY") = "value"   // set → env_set
 ret env("KEY")         // get → getenv; missing → ""
@@ -72,7 +72,7 @@ ret env("KEY")         // get → getenv; missing → ""
 - Tests: `src/env.te`, `tst/t_env.te`
 - **`tc.te`:** T2 done — `terse_env` / `terse_env_set` + emit for `env(k)=v`
 
-### 1.2 Richer type diagnostics  **Done (host)**
+### 1.2 Richer type diagnostics  **(Done:host)**
 - `ret` vs declared return type
 - Function body yield vs return type
 - Annotated `val`/`var` vs value
@@ -85,13 +85,13 @@ ret env("KEY")         // get → getenv; missing → ""
 - Prefer hard errors over silent `long` defaults where practical
 - **`tc.te`:** **do not** mirror full diagnostics yet; host remains the conformance checker. Revisit only if native is used as the daily compiler and opaque C failures dominate
 
-### 1.3 Freeze std surface  **Done (host)**
+### 1.3 Freeze std surface  **(Done:host)**
 Locked in `SPEC.md` §8 — only these are the supported host surface:
 
 | Module / kind | Surface |
 |---------------|---------|
 | `std.str` | SPEC §8 string API; `rpl` and `rpt` implemented in `lib/std/str.te` |
-| `std.io`  | `in`, `out` |
+| `std.io`  | File I/O plus documented TCP socket and wait operations |
 | `std.tst` | `eq`, `ne`, `chk`, `report` |
 | Maps      | `m[k]`, `m[k]=v`, `has(m,k)`, `keys(m)`, `len(m)`, `lp k:m` |
 | Env       | `env(k)`, `env(k)=v` |
@@ -101,30 +101,34 @@ No silent expansion of std without a SPEC/BNF note.
 
 - **`tc.te`:** when lifting std, only emit calls the native runtime already has
 
-### 1.4b Optional packages (`lib/`)  **Done (host)**
+### 1.4b Optional packages (`lib/`)  **(Done:host)**
 - SPEC §5 + README: `lib/<name>.te` → `use name` (e.g. `math`, `http` stub)
-- Tests: `tst/t_math.te`, `tst/t_http.te`
+- Math and HTTP parsing/formatting tests: `tst/t_math.te`, `tst/t_http.te`
+- `std.json` value tree and tests: `lib/std/json.te`, `tst/t_json.te`
+- Loopback HTTP client/server tests in `compiler/test_compiler.py` exercise TCP connect, listen, accept, send, receive, and close.
 - No package registry
 
-### 1.4 List / map edge cases  **Done (host, core)** / polish **Later**
+### 1.4 List / map edge cases  **(Done:host)**
 - Empty typed lists `var xs: [int] = []`, width lists, push/concat/`len` — working
 - Tests cover `map`, all primitive list element types, and rejected mixed list types
 - Maps `{str:long}`: `{:}`, put/get, `has`, `keys`, `len`, `lp k:m` — tests `t_map_has`, `t_map_lp`
-- Bounds process-exit with `index`/`len` in message; tests cover negative and upper-bound indexes **Done (host)**
+- Bounds process-exit with `index`/`len` in message; tests cover negative and upper-bound indexes **(Done:host)**
 - **`tc.te`:** T3/T4 when native must compile non-`long` lists / maps
 
-### 1.5 Tooling quality gate  **Done (host)**
+### 1.5 Tooling quality gate  **(Done:host)**
 - `make verify` = `test_compiler.py` + all top-level `tst/t_*.te`
 - `make verify-all` is an explicit alias for the combined gate
 - `support/run_tst.py` provides the cross-platform Terse test runner
+- GitHub Actions runs `make verify` on Linux, macOS, and Windows (MSYS2 UCRT64).
+- The runner handles Windows `.exe` outputs and reports common MinGW/OpenSSL DLL and PATH failures.
 - Keep unknown-name / mismatch tests in the suite
-- **`tc.te`:** optional later — a `make bootstrap-verify` that rebuilds stage0→stage1 and compiles a small smoke set with the native binary
+- **`tc.te`:** `make bootstrap-verify` builds stage0 and compiles a small native smoke program; it is separate from `make verify`
 
 ---
 
 ## 2. Near-term language (after §1)
 
-### 2.0 Generics phase 1–2  **Done (host)**
+### 2.0 Generics phase 1–2  **(Done:host)**
 - `fn f[T](...)` + monomorphize; infer or `f[long](...)`
 - `Box[T]` records, `en Opt[T]` + monomorphize (`Box[long] {…}`, `Opt[long].Some(…)`)
 - Examples: `src/generic_demo.te`, `src/generic_rec_en.te`
@@ -135,27 +139,44 @@ No silent expansion of std without a SPEC/BNF note.
 
 
 
-### 2.1 String `+` and minimal `fmt`  **Done (host)**
+### 2.1 String `+` and minimal `fmt`  **(Done:host)**
 - Official concat: `"a" + x` (`str` with `str` / `long` / `bool`)
 - Minimal helper: `fmt(a, b, ...)` → stringify + concat (no `{x}` interpolation)
 - Examples: `src/hello.te`, `src/fmt_demo.te`, `src/quickstart.te`
 - **`tc.te`:** optional later — emit as nested `str_concat` / `str_from_*`
 
-### 2.2 Better errors for C backend failures  **Later**
-- Surface first gcc/clang error line mapped to terse source when possible
-- Reduce “C compile failed” without context
+### 2.2 Compiler diagnostics  **In progress (host)**
+- Source locations are provided for unknown names/functions, return/body mismatches,
+  bindings, assignments, tuple errors, list/map elements and keys, defaults,
+  arguments, incompatible `if`/ternary branches, unknown declared types, and
+  invalid member/index operations.
+- These covered type errors stop before C compilation; continue auditing remaining hard errors and silent recovery defaults.
+- C compile/link failures include the Terse source path, phase, primary backend diagnostic, and remaining compiler output.
+- Generated function-body failures map to the enclosing Terse body line; generated runtime/declaration and linker failures may still lack a Terse location.
 - **`tc.te`:** low priority; native already prints `TC_GCC_ERROR`. Improve only if users compile primarily with `tc`
 
-### 2.3 Public API defaults review  **Done (host)**
+### 2.3 Public API defaults review  **(Done:host)**
 - Confirmed: `en` public; `fn`/records/`tr`/`fix` private unless `pub` (`pub fix` to export)
 - SPEC §4 quick reference + tests may call non-pub from parallel `src/`
 - Example CLI: `src/cli_eg.te` (`arg` / `env` / `fmt`)
-- **`tc.te`:** update module export filtering when native gains real `use`/`pub` (see §3.3)
+- **`tc.te`:** update module export filtering when native gains real `use`/`pub` (see §6)
 
-### 2.4 `use` / package paths  **Later**
-- Document search order (same dir → parallel `src/` → project `src/` → root)
-- Optional: simple `std.` always resolves without path games
-- **`tc.te`:** large lift — implement only when native must compile multi-file programs. Prefer host for modules until then
+### 2.4 `use` / package paths  **(Done:host)**
+- Document and test host module resolution, including project search precedence.
+- Third-party modules load from `~/.terse/lib/<path>.te` (`TERSE_HOME` or
+  `TERSE_LIB` can override the root).
+- `std.*` resolves through the documented std surface without path setup.
+- **`tc.te`:** multi-file module support remains deferred until native compilation requires it.
+
+### 2.5 Tuples  **(Done:host)**
+- SPEC §3 and BNF document tuple literals, returns, destructuring with `_`, and tuple match patterns; nested tuple patterns remain limited.
+- `tst/t_tuple.te` and compiler tests cover destructuring, wildcards, tuple matches, wrong arity, and non-tuple destructuring.
+- Wrong arity and non-tuple destructuring are hard type errors.
+
+### 2.6 Closures and higher-order functions  **(Done:host)**
+- Lambdas copy captured outer `val`/`var` locals by value when created; later mutation of the source variable does not change the capture.
+- `tst/t_closure.te` and `tst/t_lambda.te` cover capture, nested lambdas, and `|>` with a lambda.
+- Capture lifetime edge cases remain limited.
 
 ---
 
@@ -170,7 +191,7 @@ No silent expansion of std without a SPEC/BNF note.
    - Bootstrap **breaks** or cannot express a construct it needs to compile itself
    - A **demo / smoke program** is meant to be compiled by native and fails
    - Native is the **daily** compiler for a workflow and a gap blocks real use
-   - A host feature is **stable ≥1 verify cycle** and is on the lift list below
+   - A host feature is **stable ≥1 verify cycle** and is on the native lift checklist in §6
 3. **Do not** chase host parity feature-by-feature for its own sake.
 4. After any `tc.te` change: `python3 tersec.py build tc.te -o out/tc-stage0` → run stage0 on `tc.te` → smoke-compile a tiny `.te`.
 
@@ -191,36 +212,14 @@ No silent expansion of std without a SPEC/BNF note.
 | Native emit size (self-host tc.te) | **Later** | stage0→tc.te OOMs cc1 on Windows; host builds stage1 until emit is compact |
 | Feature parity with host | **Parked** | Never a goal by itself |
 
-### 3.3 Explicit lift triggers (checklist)
-
-Update **`tc.te`** at these milestones:
-
-```
-[x] T1  CLI argv: source + optional output; default ~/.terse/out/<stem> (fallback env)
-[x] T2  native env get (terse_env) + env set (terse_env_set) for env(k)=v
-[ ] T3  When lists other than [long]/[str] appear in native-compiled demos:
-        typed List_* runtime + list_new/get/push/len/concat emit
-[ ] T4  When maps are required under native: Map_* runtime + put/get/keys
-[ ] T5  When multi-file programs must compile under native: minimal use resolver
-        (single search path is enough at first)
-[ ] T6  When enums/records are required under native: tags + field access emit only
-        (no need for full host pattern exhaustiveness)
-[x] T7  Smaller native emit (mitigations)
-        - Double-emit fixed for strcmp / +
-        - compile_file writes .c in chunks (io.out + io.append) + emit_fn_body for entry
-        - fs_append_text in host + native runtime
-        - Full tc.te under stage0 may still stress cc1; prefer `make tcc1` until measured OK
-[x] T8  make bootstrap-verify target: stage0 smoke tiny .te (full tc.te may OOM)
-```
-
-### 3.4 What native does **not** need soon
+### 3.3 What native does **not** need soon
 
 - Full TypeChecker parity with host
 - `std.tst` runner logic (tests stay on host)
 - Trait/impl elaboration beyond what bootstrap needs
 - LSP / package registry
 
-### 3.5 Workflow for a native update
+### 3.4 Workflow for a native update
 
 ```
 1. Feature stable on host (tests green)
@@ -242,37 +241,20 @@ Update **`tc.te`** at these milestones:
 3. **More std (optional)** — only with SPEC entries  
    - **`tc.te`:** runtime stubs only when native must link them
 4. **Ownership / borrowing** — Parked  
-5. **Full generics / higher-order with capture** — Limited → expand only with tests  
+5. **Full generics / higher-order with capture** — Limited; full trait constraints and complete dispatch remain deferred
    - **`tc.te`:** Parked
+6. **Networking/event-loop expansion (`nhttp`) and broader OpenSSL/install complexity** — Deferred; TLS remains opt-in.
 
+### Unprioritized ideas
+- `mock`
+- `uuid`
+- `crypto`
+- `ai`
+- `te -p` package management
 ---
 
 
-## 5. Suggested execution order (checklist)
-
-```
-Host:
-[x] 1.1  env get/set + tests
-[x] 1.2  return-type and list-element mismatch diagnostics
-[x] 1.3  SPEC/std freeze note (short section)
-[x] 1.4  empty list / map edge-case tests
-[x] 1.5  verify gate still green after each item
-[x] 2.x  only after 1.x feels solid
-
-Native (only at triggers in §3.3):
-[x] T1   CLI argv source + output (host path is now the conformance reference)
-[x] T2   env runtime/emit (after 1.1)
-[ ] T3   typed lists under native (if demos need them)
-[x] T8   bootstrap-verify make target
-[x] T9   native: default out ~/.terse/out + link ~/.terse/out/lib/*.o when fresh
-[ ] T4–T7 as needed — not by default
-```
-
-This checklist is intentionally conservative: it reflects the current baseline rather than a speculative future list. The host work in §1 is effectively complete; native lifts remain conditional on the triggers in §3.3.
-
----
-
-## 6. Definition of “usable”
+## 5. Definition of “usable”
 
 Terse is **usable** when:
 
@@ -287,93 +269,29 @@ Terse is **usable** when:
 2. Smoke programs in the intended native set compile and run.
 3. Gaps vs host are documented (this file), not accidental.
 
-Ship host features that move the four usability needles; lift into **`tc.te` only at the triggers in §3**.
+Ship host features that move the four usability needles; lift into **`tc.te` only at the triggers in §6**.
 
+## 6. Final checklist
 
-### TO DO
-te -c -r -t
-compile, run, test
+### Host completion
+- [x] §1 host usability-polish work is complete.
+- [x] Host language work in §2.0, §2.1, and §2.3–§2.6 is implemented, documented, and tested.
+- [x] `make verify` runs in CI on Linux, macOS, and Windows (MSYS2 UCRT64).
+- [x] File I/O, JSON, HTTP, and sockets are documented and tested; loopback HTTP client/server tests exercise TCP operations.
+- [ ] **Diagnostics (§2.2, in progress):** audit remaining hard errors and recovery defaults; map generated runtime/declaration and linker failures back to Terse locations.
 
-test -> mocker
+### Platform status
+- [ ] **Windows (partial):** MSYS2 UCRT64 install and quick start are documented; the driver handles TLS for `use cnx.http`, `.exe`/`-mconsole`, and common MinGW PATH/DLL failures. A PowerShell-native installer and prebuilt compiler are not provided.
+- [ ] **Native compiler (partial):** a basic Linux stage0 compile/run works after bootstrap; Windows-native setup and multi-file module support remain outstanding.
 
-proc -> run a process
-
-uuid -> 
-
-json -> 
-
-crypto ->
-
-svr -> hdlr -> entity -> db | msg
-
----
-
-## Phase A — Reliability (0.3)
-
-**Goal:** `hi` / `make run.hi` / `make tst` behave the same on a clean Linux box and a clean Windows Git Bash.
-
-| Step | Action |
-|------|--------|
-| A1 | One doc block: install → `PATH` (MinGW on Windows) → `tc` or `python3 tersec.py run` → expected `Hi, …` |
-| A2 | Driver: TLS only with `use cnx.http`, `.exe`, `-mconsole`. Keep thin Makefile; platform logic stays in the driver |
-| A3 | On run failure 127 / missing DLL: print a one-line MinGW `PATH` hint |
-| A4 | CI or local checklist: Linux `make tst`; Windows notes in README when automation is not available |
-
-**Done when:** a second machine gets printout without hand-tuning `gcc` flags.
-
-**Not in this phase:** automated stdout smoke targets (revisit later if silent binaries return).
-
----
-
-## Phase B — Tuples (0.3)
-
-**Goal:** close the Limited tuple row; SPEC / BNF / tests agree.
-
-| Step | Action |
-|------|--------|
-| B1 | **Done:** SPEC §3 documents tuple literals, returns, destructuring, `_`, and tuple match patterns; nested tuple patterns are limited |
-| B2 | **Done:** `tst/t_tuple.te` and compiler unit tests cover destructuring, wildcards, tuple matches, and wrong arity |
-| B3 | **Done:** wrong arity and non-tuple destructuring are hard type errors |
-| B4 | **Done:** BNF documents tuple types and tuple binding with `_` |
-
-**Done when:** no “parsed but half-real” tuple story.
-
----
-
-## Phase C — Closures / HOF (0.3)
-
-**Goal:** lambdas and `|>` are trustworthy without reading codegen.
-
-| Step | Action |
-|------|--------|
-| C1 | **Done:** SPEC defines captures of outer `val`/`var` locals as copied by value |
-| C2 | **Done:** `tst/t_closure.te` / `t_lambda.te` cover capture, nested lambda, and `|>` + lambda |
-| C3 | **Done:** mutating a captured `var` after lambda creation does not change the captured value |
-| C4 | **Done:** the supported local-capture rules are marked Implemented; lifetime edge cases remain Limited |
-
-**Done when:** users can rely on lambdas in `map` / `|>` under documented rules.
-
----
-
-## Phase D — Diagnostics (0.3, parallel slices)
-
-**Goal:** wrong programs fail **before** gcc with a location.
-
-| Step | Action |
-|------|--------|
-| D1 | **In progress:** source locations cover unknown names/functions, return/body, binding, assignment, tuple, list/map element/key, defaults, arguments, and `if`/ternary branch mismatches; expand to remaining hard errors |
-| D2 | **In progress:** covered list/map, return, binding, assignment, tuple, argument, and branch mismatches abort before C compilation; audit remaining recovery defaults |
-| D3 | **Done:** C compile/link failures include the Terse source path, phase, primary backend diagnostic, and remaining compiler output |
-
-**Done when:** at least one error class (e.g. unknown name) is end-to-end with line:col; then expand.
-
----
-
-## Out of scope until after A–D
-
-- More `nhttp` / event-loop features as the main track  
-- OpenSSL/install complexity beyond current opt-in  
-- `tc.te` feature growth / host parity  
-- Ownership, full trait constraints, LSP  
-
-**Suggested order:** A1–A3 → B1–B4 → C1–C2 → D1, then expand D.
+### Native lift triggers
+Apply only when a trigger in §3.1 requires the native compiler to gain the feature:
+- [x] **T1** CLI source path and optional output; default `~/.terse/out/<stem>` with environment fallback.
+- [x] **T2** Native environment get/set (`terse_env`, `terse_env_set`).
+- [ ] **T3** Typed list runtime/emission when native demos need list types beyond `[long]` and `[str]`.
+- [ ] **T4** Map runtime/emission when native programs require maps.
+- [ ] **T5** Minimal `use` resolver when native must compile multi-file programs.
+- [ ] **T6** Enum/record tags and field access when native programs require them.
+- [x] **T7** Smaller native emit mitigations: fixed duplicate `strcmp`/`+` emission, chunked C writes and entry emission, and `fs_append_text`; full `tc.te` may still stress `cc1`.
+- [x] **T8** `make bootstrap-verify` stage0 smoke target.
+- [x] **T9** Native default output path and fresh `~/.terse/out/lib/*.o` linking.

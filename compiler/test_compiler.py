@@ -6,16 +6,31 @@ Exit code may equal the go result when non-zero; tests primarily assert stdout.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import textwrap
+import time
 import unittest
 
 ROOT = os.path.abspath(os.path.dirname(__file__))
 TERSEC = os.path.join(ROOT, "tersec.py")
 SRC = os.path.join(ROOT, "..", "src")
+
+
+def load_tersec_driver():
+    sys.path.insert(0, ROOT)
+    try:
+        spec = importlib.util.spec_from_file_location("terse_driver_for_test", TERSEC)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path.remove(ROOT)
 
 
 def compile_src(src: str, name: str = "t"):
@@ -50,6 +65,160 @@ def assert_result(test: unittest.TestCase, src: str, expected: str):
     lines = [ln for ln in out.strip().splitlines() if ln]
     test.assertTrue(lines, msg=f"empty stdout rc={rc} err={err!r}")
     test.assertEqual(lines[-1], expected, msg=f"stdout={out!r} stderr={err!r}")
+
+
+class TestBackendSourceLocations(unittest.TestCase):
+    def test_backend_diagnostic_prefers_mapped_terse_location(self):
+        source_path = os.path.abspath(os.path.join(tempfile.gettempdir(), "mapped.te"))
+        output = f"{source_path}:2:7: error: invalid generated expression"
+
+        message = load_tersec_driver()._format_c_backend_failure(
+            source_path, "C compilation", output
+        )
+
+        self.assertIn(f"failed at '{source_path}:2'", message)
+        self.assertIn("invalid generated expression", message)
+
+    def test_generated_c_maps_function_body_to_terse_line(self):
+        with tempfile.TemporaryDirectory(prefix="terse_line_map_") as tmp:
+            src_path = os.path.join(tmp, "mapped.te")
+            bin_path = os.path.join(tmp, "mapped")
+            with open(src_path, "w", encoding="utf-8") as f:
+                f.write("fn answer() -> long =\n  42\ngo answer()\n")
+
+            r = subprocess.run(
+                [
+                    sys.executable, TERSEC, "build", src_path, "-o", bin_path,
+                    "--keep-c",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+            with open(bin_path + ".c", encoding="utf-8") as f:
+                generated = f.read()
+            expected_path = os.path.abspath(src_path).replace("\\", "/")
+            self.assertIn(f'#line 2 "{expected_path}"', generated)
+
+
+class TestJsonDiagnostics(unittest.TestCase):
+    def test_json_rejects_wrong_handle_type_before_c_compilation(self):
+        _, code, log = compile_src(
+            'use std.json\ngo json.get("not a JSON handle", "key")'
+        )
+
+        self.assertNotEqual(code, 0)
+        self.assertIn("argument 1 of 'json.get'", log)
+        self.assertIn("expected 'long'", log)
+
+
+class TestHttpSocketIntegration(unittest.TestCase):
+    def test_http_get_round_trips_over_loopback_tcp(self):
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(10)
+        port = listener.getsockname()[1]
+        server_errors = []
+
+        def serve_once():
+            try:
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(5)
+                    request = b""
+                    while b"\r\n\r\n" not in request:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            raise RuntimeError("client closed before sending headers")
+                        request += chunk
+                    conn.sendall(
+                        b"HTTP/1.1 200 OK\r\n"
+                        b"Content-Type: text/plain\r\n"
+                        b"Content-Length: 9\r\n"
+                        b"Connection: close\r\n\r\n"
+                        b"socket-ok"
+                    )
+            except Exception as exc:
+                server_errors.append(exc)
+            finally:
+                listener.close()
+
+        src = (
+            "use cnx.http\n"
+            "go {\n"
+            f'  val response = http.get("http://127.0.0.1:{port}/health")\n'
+            "  pr(response.body)\n"
+            "}\n"
+        )
+        bin_path, code, log = compile_src(src, name="http_socket")
+        self.assertEqual(code, 0, log)
+        server = threading.Thread(target=serve_once, daemon=True)
+        server.start()
+
+        try:
+            result = subprocess.run(
+                [bin_path], capture_output=True, text=True, timeout=10
+            )
+        finally:
+            server.join(timeout=10)
+
+        self.assertFalse(server.is_alive(), "loopback HTTP server did not finish")
+        self.assertEqual(server_errors, [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("socket-ok", result.stdout)
+
+    def test_http_server_accepts_loopback_tcp_request(self):
+        reservation = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+        reservation.close()
+        src = (
+            "use cnx.http\n"
+            "fn handler(req: Req) -> Rsp {\n"
+            '  ret http.success("socket-server-ok", "text/plain")\n'
+            "}\n"
+            f"go http.srv({port}, handler)\n"
+        )
+        bin_path, code, log = compile_src(src, name="http_socket_server")
+        self.assertEqual(code, 0, log)
+
+        process = subprocess.Popen(
+            [bin_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
+        response = b""
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    self.fail("HTTP server exited before accepting a request")
+                try:
+                    with socket.create_connection(
+                        ("127.0.0.1", port), timeout=0.2
+                    ) as client:
+                        client.settimeout(5)
+                        client.sendall(
+                            b"GET /health HTTP/1.1\r\n"
+                            b"Host: localhost\r\n"
+                            b"Connection: close\r\n\r\n"
+                        )
+                        while True:
+                            chunk = client.recv(4096)
+                            if not chunk:
+                                break
+                            response += chunk
+                        break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                self.fail("HTTP server did not start listening")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            stdout, stderr = process.communicate(timeout=5)
+
+        self.assertIn(b"socket-server-ok", response, (stdout, stderr))
 
 
 class TestArithmetic(unittest.TestCase):
@@ -829,6 +998,66 @@ class TestEntryPoints(unittest.TestCase):
 
 
 class TestModules(unittest.TestCase):
+    def test_use_module_from_terse_home_lib(self):
+        with tempfile.TemporaryDirectory(prefix="terse_user_lib_") as home:
+            package_dir = os.path.join(home, "lib", "acme")
+            os.makedirs(package_dir)
+            with open(
+                os.path.join(package_dir, "math.te"), "w", encoding="utf-8"
+            ) as f:
+                f.write("pub fn answer() -> long = 42\n")
+
+            source_path = os.path.join(home, "app.te")
+            with open(source_path, "w", encoding="utf-8") as f:
+                f.write("use acme.math\ngo { pr(math.answer()); 0 }\n")
+            bin_path = os.path.join(home, "app")
+            env = os.environ.copy()
+            env["TERSE_HOME"] = home
+            env.pop("TERSE_LIB", None)
+
+            result = subprocess.run(
+                [sys.executable, TERSEC, "build", source_path, "-o", bin_path],
+                capture_output=True,
+                text=True,
+                cwd=os.path.dirname(ROOT),
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rc, out, err = run_bin(bin_path)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("42", out)
+
+    def test_use_module_from_terse_lib_override(self):
+        with tempfile.TemporaryDirectory(prefix="terse_lib_override_") as tmp:
+            home = os.path.join(tmp, "home")
+            module_root = os.path.join(tmp, "modules")
+            package_dir = os.path.join(module_root, "acme")
+            os.makedirs(package_dir)
+            with open(
+                os.path.join(package_dir, "math.te"), "w", encoding="utf-8"
+            ) as f:
+                f.write("pub fn answer() -> long = 42\n")
+
+            source_path = os.path.join(tmp, "app.te")
+            with open(source_path, "w", encoding="utf-8") as f:
+                f.write("use acme.math\ngo { pr(math.answer()); 0 }\n")
+            bin_path = os.path.join(tmp, "app")
+            env = os.environ.copy()
+            env["TERSE_HOME"] = home
+            env["TERSE_LIB"] = module_root
+
+            result = subprocess.run(
+                [sys.executable, TERSEC, "build", source_path, "-o", bin_path],
+                capture_output=True,
+                text=True,
+                cwd=os.path.dirname(ROOT),
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rc, out, err = run_bin(bin_path)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("42", out)
+
     def test_use_arith(self):
         arith = os.path.join(SRC, "arith.te")
         if not os.path.isfile(arith):
@@ -861,6 +1090,52 @@ class TestModules(unittest.TestCase):
 
 
 class TestErrors(unittest.TestCase):
+    def test_unknown_declared_types_fail_before_c_compilation(self):
+        cases = (
+            (
+                "fn unused(value: MissingType) -> long = 0\ngo 0",
+                "unknown type 'MissingType' in parameter 'value' of function 'unused'",
+            ),
+            (
+                "fn unused() -> MissingType = 0\ngo 0",
+                "unknown type 'MissingType' in return type of function 'unused'",
+            ),
+            (
+                "go { val value: MissingType = 0; 0 }",
+                "unknown type 'MissingType' in type annotation of 'value'",
+            ),
+        )
+        for source, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                _, code, log = compile_src(source)
+                self.assertNotEqual(code, 0)
+                self.assertRegex(log, r":\d+:\d+: type error:")
+                self.assertIn("type error:", log)
+                self.assertIn(diagnostic, log)
+                self.assertNotIn("C backend", log)
+
+    def test_invalid_member_and_index_operations_fail_before_c(self):
+        cases = (
+            ("go { val n = 1; n.foo }", "unknown member 'foo' on 'long'"),
+            ("go { val n = 1; n.foo() }", "unknown method 'foo' on 'long'"),
+            (
+                'go { val xs = [1]; xs["bad"] }',
+                "index has type 'str', expected 'long'",
+            ),
+            (
+                'go { val values = {"key": 1}; values[1] }',
+                "map key has type 'long', expected 'str'",
+            ),
+            ("go { val n = 1; n[0] }", "cannot index value of type 'long'"),
+        )
+        for source, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                _, code, log = compile_src(source)
+                self.assertNotEqual(code, 0)
+                self.assertRegex(log, r":1:\d+: type error:")
+                self.assertIn(diagnostic, log)
+                self.assertNotIn("C backend", log)
+
     def test_if_branch_type_mismatch_has_location(self):
         _, code, log = compile_src(textwrap.dedent("""\
             fn bad(condition: bool) -> str =

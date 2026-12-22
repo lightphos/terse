@@ -226,8 +226,11 @@ class TypeChecker:
                 self.enums[e.name] = {v.name: [self._type_name(t) for t in v.fields] for v in e.variants}
         known_types = {
             'bool', 'str', 'chr', 'byte', 'int', 'long', 'flt', 'dbl',
-            'unit', 'fn', 'list', 'map', 'tuple',
-        } | set(self.recs) | set(self.enums) | set(self.sigs)
+            'unit', 'fn', 'list', 'map', 'tuple', 'List', 'Map',
+        } | set(self.recs) | set(self.enums) | set(self.sigs) \
+            | set(self.generic_recs) | set(self.generic_enums) \
+            | set(self.generic_traits) | set(_TYPE_ALIASES)
+        self.known_types = known_types
         for alias in getattr(prog, 'aliases', []) or []:
             def validate_alias_type(typ):
                 name = getattr(typ, 'name', None)
@@ -241,6 +244,74 @@ class TypeChecker:
                 for arg in getattr(typ, 'args', []) or []:
                     validate_alias_type(arg)
             validate_alias_type(alias.typ)
+        for function in prog.funcs:
+            type_params = set(getattr(function, 'type_params', []) or [])
+            for param in function.params:
+                self._validate_type_node(
+                    param.typ,
+                    type_params,
+                    f"parameter '{param.name}' of function '{function.name}'",
+                    function,
+                )
+            self._validate_type_node(
+                function.ret,
+                type_params,
+                f"return type of function '{function.name}'",
+                function,
+            )
+        for record in prog.recs:
+            type_params = set(getattr(record, 'type_params', []) or [])
+            for field_name, field_type in record.fields:
+                self._validate_type_node(
+                    field_type,
+                    type_params,
+                    f"field '{field_name}' of record '{record.name}'",
+                    record,
+                )
+        for enum in prog.enums:
+            type_params = set(getattr(enum, 'type_params', []) or [])
+            for variant in enum.variants:
+                for field_type in variant.fields:
+                    self._validate_type_node(
+                        field_type,
+                        type_params,
+                        f"payload of '{enum.name}.{variant.name}'",
+                        enum,
+                    )
+        for trait in prog.sigs:
+            type_params = set(getattr(trait, 'type_params', []) or [])
+            for method_name, params, return_type in trait.methods:
+                for param in params:
+                    self._validate_type_node(
+                        param.typ,
+                        type_params,
+                        f"parameter '{param.name}' of trait method '{trait.name}.{method_name}'",
+                        trait,
+                    )
+                self._validate_type_node(
+                    return_type,
+                    type_params,
+                    f"return type of trait method '{trait.name}.{method_name}'",
+                    trait,
+                )
+        for method in prog.methods:
+            for param in method.params:
+                self._validate_type_node(
+                    param.typ,
+                    (),
+                    f"parameter '{param.name}' of method '{method.receiver}.{method.name}'",
+                    method,
+                )
+            self._validate_type_node(
+                method.ret,
+                (),
+                f"return type of method '{method.receiver}.{method.name}'",
+                method,
+            )
+        for fix in getattr(prog, 'fixes', []) or []:
+            self._validate_type_node(
+                fix.typ, (), f"type annotation of '{fix.name}'", fix
+            )
         self.fixes = {}
         for c in getattr(prog, 'fixes', []) or []:
             if c.typ is not None:
@@ -355,6 +426,46 @@ class TypeChecker:
             if mangled:
                 return mangled
         return _norm_type_name(typ)
+
+    def _validate_type_node(self, typ, allowed_types, context, node):
+        if typ is None:
+            return
+        name = getattr(typ, 'name', None)
+        if not self._is_known_type_name(name, allowed_types):
+            self._err(node, f"type error: unknown type '{name}' in {context}")
+        for arg in getattr(typ, 'args', []) or []:
+            self._validate_type_node(arg, allowed_types, context, node)
+
+    def _is_known_type_name(self, name, allowed_types=()):
+        if name in self.known_types or name in allowed_types:
+            return True
+
+        generic_types = {
+            **self.generic_recs,
+            **self.generic_enums,
+            **self.generic_traits,
+        }
+        for generic_name, declaration in generic_types.items():
+            prefix = f'{generic_name}__'
+            if not name.startswith(prefix):
+                continue
+            suffix = name[len(prefix):]
+            arity = len(getattr(declaration, 'type_params', []) or [])
+            candidates = self.known_types | set(allowed_types)
+
+            def matches_args(rest, count):
+                if count == 1:
+                    return self._is_known_type_name(rest, allowed_types)
+                for candidate in sorted(candidates, key=len, reverse=True):
+                    if rest.startswith(candidate + '_') and self._is_known_type_name(
+                        candidate, allowed_types
+                    ) and matches_args(rest[len(candidate) + 1:], count - 1):
+                        return True
+                return False
+
+            if arity and matches_args(suffix, arity):
+                return True
+        return False
 
     def _infer_generic_args(self, g, arg_types):
         mapping = {}
@@ -649,7 +760,7 @@ class TypeChecker:
                 'keys','values','has','up','low','trim','split','join',
                 'parse','starts','ends','map','fmt','err'
             ): return 'fn'
-            if e.name in ('http','db','tst','fs','gcc','io','prc','sock','arena','time','tim','async','loop'): return 'mod'
+            if e.name in ('http','db','tst','fs','gcc','io','prc','sock','arena','time','tim','async','loop','json'): return 'mod'
             self.errors.append(self._located(
                 e.line, e.col, f"unknown name '{e.name}'"
             ))
@@ -702,7 +813,7 @@ class TypeChecker:
                 )
                 return 'long'
             if base in ('List', 'list') or (isinstance(base, str) and base.startswith('list_')):
-                if e.field in ('size', 'len'):
+                if e.field == 'len':
                     return 'long'
                 self.errors.append(
                     self._located(
@@ -711,11 +822,11 @@ class TypeChecker:
                     )
                 )
                 return 'long'
-            if base not in ('mod', 'fn') and base != 'long':
+            if base not in ('mod', 'fn'):
                 self.errors.append(
                     self._located(
                         *self._node_location(e),
-                        f"unknown member '{e.field}' on '{base}'"
+                        f"type error: unknown member '{e.field}' on '{base}'"
                     )
                 )
             return 'long'
@@ -839,7 +950,15 @@ class TypeChecker:
                     self.errors.append(self._located(
                         e.func.line, e.func.col, f"unknown function '{n}'"
                     ))
-            arg_types = [self.check(a) for a in e.args]
+            arg_types = [
+                'fn'
+                if isinstance(e.func, Var)
+                and e.func.name == 'fltr'
+                and i == 1
+                and isinstance(arg, Lambda)
+                else self.check(arg)
+                for i, arg in enumerate(e.args)
+            ]
             if isinstance(e.func, Var) and e.func.name in ('first', 'last'):
                 if len(e.args) != 1:
                     self.errors.append(
@@ -929,6 +1048,12 @@ class TypeChecker:
                             )
                         )
                     else:
+                        self._validate_type_node(
+                            predicate.params[0].typ,
+                            (),
+                            f"parameter '{predicate.params[0].name}' of fltr predicate",
+                            predicate,
+                        )
                         ptype = (
                             self._declared_type_name(predicate.params[0].typ)
                             if predicate.params[0].typ is not None
@@ -1262,6 +1387,24 @@ class TypeChecker:
                             f"{expected_count} argument(s), got {len(e.args)}"
                         )
                     return return_type
+                if (recv_t in ('List', 'list') or (
+                    isinstance(recv_t, str)
+                    and (recv_t.startswith('list_') or recv_t.startswith('List_'))
+                )) \
+                        and e.func.field == 'len':
+                    if e.args:
+                        self._err(
+                            e,
+                            f"type error: list method 'len' expects 0 argument(s), "
+                            f"got {len(e.args)}"
+                        )
+                    return 'long'
+                if recv_t not in ('mod', 'fn'):
+                    self._err(
+                        e.func,
+                        f"type error: unknown method '{e.func.field}' on '{recv_t}'"
+                    )
+                    return 'long'
             if isinstance(e.func, Var) and e.func.name == 'push' and e.args:
                 return self.check(e.args[0])
             if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
@@ -1269,6 +1412,55 @@ class TypeChecker:
                 if e.func.field in ('in', 'read_text'): return 'str'
                 if e.func.field in ('out', 'write_text', 'append', 'append_text'): return 'long'
                 if e.func.field == 'dir': return 'list_str'
+            if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
+                    and e.func.obj.name == 'json':
+                signatures = {
+                    'parse': (['str'], 'long'),
+                    'stringify': (['long'], 'str'),
+                    'kind': (['long'], 'str'),
+                    'valid': (['long'], 'bool'),
+                    'error': (['long'], 'str'),
+                    'len': (['long'], 'long'),
+                    'at': (['long', 'long'], 'long'),
+                    'get': (['long', 'str'], 'long'),
+                    'has': (['long', 'str'], 'bool'),
+                    'keys': (['long'], 'list_str'),
+                    'as_string': (['long'], 'str'),
+                    'as_number': (['long'], 'str'),
+                    'as_bool': (['long'], 'bool'),
+                    'null': ([], 'long'),
+                    'from_bool': (['bool'], 'long'),
+                    'from_number': (['str'], 'long'),
+                    'from_string': (['str'], 'long'),
+                    'array': (['list_long'], 'long'),
+                    'object': (['list_str', 'list_long'], 'long'),
+                }
+                signature = signatures.get(e.func.field)
+                if signature is None:
+                    self.errors.append(
+                        self._located(
+                            *self._node_location(e.func),
+                            f"unknown function 'json.{e.func.field}'"
+                        )
+                    )
+                    return 'long'
+                expected_types, return_type = signature
+                if len(e.args) != len(expected_types):
+                    self._err(
+                        e,
+                        f"type error: json.{e.func.field} expects "
+                        f"{len(expected_types)} argument(s), got {len(e.args)}"
+                    )
+                for i, (actual, expected) in enumerate(zip(arg_types, expected_types)):
+                    if not self._assignment_compatible(expected, actual):
+                        self.errors.append(
+                            self._located(
+                                *self._node_location(e.args[i]),
+                                f"type error: argument {i + 1} of 'json.{e.func.field}' "
+                                f"has type '{actual}', expected '{expected}'"
+                            )
+                        )
+                return return_type
             if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
                     and e.func.obj.name in ('time', 'tim'):
                 f = e.func.field
@@ -1322,7 +1514,30 @@ class TypeChecker:
             return 'long'
         if isinstance(e, Index):
             coll_type = self.check(e.coll)
-            self.check(e.idx)
+            index_type = self.check(e.idx)
+            if coll_type == 'str' or coll_type in ('List', 'list') or (
+                isinstance(coll_type, str)
+                and (coll_type.startswith('list_') or coll_type.startswith('List_'))
+            ):
+                if not self._assignment_compatible('long', index_type):
+                    self._err(
+                        e.idx,
+                        f"type error: index has type '{index_type}', expected 'long'"
+                    )
+            elif coll_type == 'Map' or (
+                isinstance(coll_type, str) and coll_type.startswith('map_')
+            ):
+                if index_type != 'str':
+                    self._err(
+                        e.idx,
+                        f"type error: map key has type '{index_type}', expected 'str'"
+                    )
+            else:
+                self._err(
+                    e.coll,
+                    f"type error: cannot index value of type '{coll_type}'"
+                )
+                return 'long'
             if isinstance(coll_type, str) and coll_type.startswith('list_'):
                 return coll_type[5:]
             if isinstance(coll_type, str) and coll_type.startswith('List_'):
@@ -1330,6 +1545,10 @@ class TypeChecker:
             if isinstance(coll_type, str) and coll_type.startswith('map_'):
                 parts = coll_type.split('_')
                 return '_'.join(parts[2:]) if len(parts) >= 3 else 'long'
+            if coll_type == 'str':
+                return 'long'
+            if coll_type == 'Map':
+                return 'long'
             return 'long'
         if isinstance(e, SliceExpr):
             coll_type = self.check(e.value)
@@ -1437,6 +1656,9 @@ class TypeChecker:
             else: self.env.pop(e.var, None)
             return 'long'
         if isinstance(e, LetExpr):
+            self._validate_type_node(
+                e.typ, (), f"type annotation of '{e.name}'", e
+            )
             expected = self._declared_type_name(e.typ) if e.typ is not None else None
             vt = self.check(e.value, expected, value_used=e.name != "_")
             if e.typ is not None:
@@ -1502,6 +1724,9 @@ class TypeChecker:
         if isinstance(e, Lambda):
             old = self.env.copy()
             for p in e.params:
+                self._validate_type_node(
+                    p.typ, (), f"parameter '{p.name}' of lambda", e
+                )
                 self.env[p.name] = p.typ.name if p.typ else 'long'  # body often request body
             self.check(e.body)
             self.env = old

@@ -68,6 +68,9 @@ def get_runtime(need_tls: bool = False) -> str:
                 out.append(line)
                 i += 1
         rt = ''.join(out)
+    json_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "json_runtime.c")
+    with open(json_path, encoding="utf-8") as f:
+        rt += "\n" + f.read()
     return rt
 
 class CodeGen:
@@ -152,6 +155,38 @@ class CodeGen:
                     return f"terse_loop_await_connect({args[0]}, {args[1]})", "long"
                 return f"sock_connect({args[0]}, {args[1]})", "long"
         return None
+
+    def gen_host_json(self, name, args):
+        signatures = {
+            "parse": (1, "terse_json_parse", "long"),
+            "stringify": (1, "terse_json_stringify", "str"),
+            "kind": (1, "terse_json_kind", "str"),
+            "valid": (1, "terse_json_valid", "bool"),
+            "error": (1, "terse_json_error", "str"),
+            "len": (1, "terse_json_len", "long"),
+            "at": (2, "terse_json_at", "long"),
+            "get": (2, "terse_json_get", "long"),
+            "has": (2, "terse_json_has", "bool"),
+            "keys": (1, "terse_json_keys", "list_str"),
+            "as_string": (1, "terse_json_as_string", "str"),
+            "as_number": (1, "terse_json_as_number", "str"),
+            "as_bool": (1, "terse_json_as_bool", "bool"),
+            "null": (0, "terse_json_null", "long"),
+            "from_bool": (1, "terse_json_from_bool", "long"),
+            "from_number": (1, "terse_json_from_number", "long"),
+            "from_string": (1, "terse_json_from_string", "long"),
+            "array": (1, "terse_json_array", "long"),
+            "object": (2, "terse_json_object", "long"),
+        }
+        signature = signatures.get(name)
+        if signature is None:
+            raise SyntaxError(f"unknown json function '{name}'")
+        arity, function, return_type = signature
+        if len(args) != arity:
+            raise SyntaxError(
+                f"json.{name} expects {arity} argument(s), got {len(args)}"
+            )
+        return f"{function}({', '.join(args)})", return_type
 
 
     def __init__(self, source_path=None):
@@ -457,6 +492,14 @@ class CodeGen:
                 return coll_type.split('_', 2)[2]
         if isinstance(e, Call) and isinstance(e.func, Member) and isinstance(e.func.obj, Var) and e.func.obj.name in self.enum_values:
             return e.func.obj.name
+        if isinstance(e, Call) and isinstance(e.func, Member) \
+                and isinstance(e.func.obj, Var) and e.func.obj.name == 'json':
+            return {
+                'stringify': 'str', 'kind': 'str', 'error': 'str',
+                'as_string': 'str', 'as_number': 'str',
+                'valid': 'bool', 'has': 'bool', 'as_bool': 'bool',
+                'keys': 'list_str',
+            }.get(e.func.field, 'long')
         if isinstance(e, Call) and isinstance(e.func, Var):
             return self.func_return_types.get(e.func.name, 'long')
         if isinstance(e, RecordLit):
@@ -1212,6 +1255,10 @@ class CodeGen:
                 hit = self.gen_host_io(e.func.obj.name, e.func.field, args_c, loop_await=False)
                 if hit is not None:
                     return hit
+            if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
+                    and e.func.obj.name == 'json':
+                args_c = [self.gen_expr(a)[0] for a in e.args]
+                return self.gen_host_json(e.func.field, args_c)
             if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
                     and e.func.obj.name == 'prc' and e.func.field == 'exec':
                 # std.prc — execute through the operating system shell.
@@ -2470,9 +2517,17 @@ class CodeGen:
                 pass
         self.emit(f"{crt} {cname}({pstr}) {{")
         self.indent += 1
+        source_path = getattr(f, '_source_path', None) or self.source_path
+        source_line = getattr(f.body, 'line', 0) or getattr(f, 'line', 0)
+        mapped = bool(source_line and source_path and source_path != "?")
+        if mapped:
+            c_path = os.path.abspath(source_path).replace("\\", "/").replace('"', '\\"')
+            self.emit(f'#line {source_line} "{c_path}"')
         self.emit(f"return {body};")
         self.indent -= 1
         self.emit("}")
+        if mapped:
+            self.emit('#line 1 "<terse-generated>"')
         self.emit()
 
     def generate(self, prog: Program, source_path: Optional[str] = None, as_lib: bool = False, skip_runtime: bool = False, need_tls: Optional[bool] = None) -> str:
@@ -2595,12 +2650,22 @@ class CodeGen:
             self.method_names[(m.receiver, m.name)] = "terse_" + method_name
             self.method_returns[(m.receiver, m.name)] = self.type_name(m.ret) if m.ret else 'long'
             receiver = Param('self', TypeNode(m.receiver))
-            funcs.append(FnDecl(method_name, [receiver] + list(m.params), m.ret, m.body))
+            method_fn = FnDecl(
+                method_name, [receiver] + list(m.params), m.ret, m.body,
+                line=getattr(m.body, 'line', 0),
+            )
+            method_fn._source_path = getattr(m, '_source_path', source_path or self.source_path)
+            funcs.append(method_fn)
         if prog.toplevel is not None:
             entry_name = '__terse_program_entry'
             while any(f.name == entry_name for f in funcs):
                 entry_name += '_'
-            funcs.append(FnDecl(entry_name, [], TypeNode('long'), prog.toplevel))
+            entry_fn = FnDecl(
+                entry_name, [], TypeNode('long'), prog.toplevel,
+                line=getattr(prog.toplevel, 'line', 0),
+            )
+            entry_fn._source_path = source_path or self.source_path
+            funcs.append(entry_fn)
         # Parameter overloads: same source name, distinct C symbols when signatures differ
         from collections import Counter
         name_counts = Counter(f.name for f in funcs)

@@ -1,0 +1,58 @@
+use std.tst
+use std.json
+
+fn t_json_parse_nested_values() {
+  val root = json.parse("{\"name\":\"Terse\",\"items\":[true,null,1.25]}")
+  tst.eq(json.valid(root), true)
+  tst.eq(json.kind(root), "object")
+  tst.eq(json.has(root, "name"), true)
+  tst.eq(json.as_string(json.get(root, "name")), "Terse")
+
+  val items = json.get(root, "items")
+  tst.eq(json.kind(items), "array")
+  tst.eq(json.len(items), 3)
+  tst.eq(json.as_bool(json.at(items, 0)), true)
+  tst.eq(json.kind(json.at(items, 1)), "null")
+  tst.eq(json.as_number(json.at(items, 2)), "1.25")
+}
+
+fn t_json_parse_error_is_reported() {
+  val value = json.parse("{")
+  tst.eq(json.valid(value), false)
+  tst.eq(json.kind(value), "error")
+  tst.eq(json.error(value) != "", true)
+}
+
+fn t_json_lookup_errors_are_values() {
+  val root = json.parse("{\"items\":[]}")
+  val missing = json.get(root, "missing")
+  val out_of_bounds = json.at(json.get(root, "items"), 0)
+  tst.eq(json.valid(missing), false)
+  tst.eq(json.error(missing) != "", true)
+  tst.eq(json.valid(out_of_bounds), false)
+  tst.eq(json.error(out_of_bounds) != "", true)
+}
+
+fn t_json_construct_and_round_trip() {
+  val obj = json.object(
+    ["enabled", "count"],
+    [json.from_bool(true), json.from_number("2")]
+  )
+  val keys = json.keys(obj)
+  tst.eq(keys[0], "enabled")
+  val value = json.array([obj, json.null(), json.from_string("ok")])
+  val encoded = json.stringify(value)
+  tst.eq(encoded, "[{\"enabled\":true,\"count\":2},null,\"ok\"]")
+
+  val decoded = json.parse(encoded)
+  tst.eq(json.valid(decoded), true)
+  tst.eq(json.as_string(json.at(decoded, 2)), "ok")
+}
+
+fn t_json_string_escapes_and_unicode() {
+  val value = json.parse("\"line\\nquote\\\"slash\\\\\"")
+  tst.eq(json.as_string(value), "line\nquote\"slash\\")
+  val unicode = json.parse("\"\\uD83D\\uDE00\"")
+  val decoded = json.parse(json.stringify(unicode))
+  tst.eq(json.as_string(decoded), json.as_string(unicode))
+}

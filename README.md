@@ -10,7 +10,7 @@ curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | s
 
 From a local clone, run `./install.sh` directly (do not pipe it into another `sh`).
 
-Installs `te`, 
+Installs the host compiler wrapper (`tc`/`tersec`) and the `te` launcher.
 
 ```
 > te -h
@@ -50,29 +50,38 @@ Hi, there! This is terse!
 - `gcc` or `clang` on `PATH`
 - **OpenSSL development files** (needed for HTTPS; optional otherwise)
 
-```
-WIP: Native compiler written in terse 
-```
+`compiler/tc.te` is an experimental native subset. Once bootstrapped, it can
+compile simple standalone programs without Python; bootstrapping still needs
+the host compiler and a C toolchain.
+
 ### Install dependencies
 
-On ubuntu like distros:
+On Ubuntu/Debian:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y python3 gcc make
+```
+
+On Windows, use an MSYS2 UCRT64 terminal. Install the toolchain once, then run
+the same installer from that terminal:
 
 ```bash
-sudo apt
-sudo apt install python3
-sudo apt install gcc
-sudo apt install build-essential
-sudo apt install gcc-mingw-w64-x86-64
+pacman -S --needed git python make mingw-w64-ucrt-x86_64-gcc
+curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
 ```
-On windows:
 
-```bash
-install choco
+The Windows installer includes the prebuilt `te.exe` launcher. Compiling Terse
+programs still uses the installed Python and GCC toolchain; HTTPS additionally
+needs the MSYS2 OpenSSL package (`mingw-w64-ucrt-x86_64-openssl`).
 
-then as admin:
+## Third-party modules
 
-choco install mingw -y
-```
+Put a module at `~/.terse/lib/acme/math.te` (Windows:
+`%USERPROFILE%\.terse\lib\acme\math.te`; or under `$TERSE_HOME/lib`), then
+import it with `use acme.math` and call its public API through the last path
+segment, for example `math.answer()`. Set `TERSE_LIB` to use a different
+module directory. Project-local modules take precedence.
 
 ## Test Suite
 
@@ -109,7 +118,7 @@ compiler/     Host compiler (tersec.py, runtime.c, tc.te)
 lib/          Standard and optional packages
 src/          Examples
 tst/          Tests (t_*.te)
-install.sh    Install tc → $HOME/.terse/
+install.sh    Install tc/tersec wrappers and the te launcher
 SPEC.md       Language specification
 BNF.md        Grammar
 benchmark/    HTTP concurrency notes
@@ -128,7 +137,7 @@ Details are in **[SPEC.md](./SPEC.md)** and **[BNF.md](./BNF.md)**. Topics cover
 - Pipe `|>`
 - Thread async `~~` / `~` and event-loop `~~>` / `~>`
 - Awaitable I/O (`io.wait`, `io.recv`, `io.send`, `io.connect`)
-- Arena, sockets, HTTP
+- Arena, sockets, HTTP, JSON (`std.json`)
 
 ## Tooling
 

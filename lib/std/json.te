@@ -1,0 +1,83 @@
+// std.json — immutable JSON value tree, backed by the host runtime.
+//
+// Json values are opaque handles. Use kind/accessors to inspect values;
+// parse and missing-property errors are returned as invalid Json values.
+// The host compiler lowers json.* calls to compiler/json_runtime.c.
+
+pub type Json = long
+
+pub fn parse(source: str) -> Json {
+  ret 0
+}
+
+pub fn stringify(value: Json) -> str {
+  ret ""
+}
+
+pub fn kind(value: Json) -> str {
+  ret ""
+}
+
+pub fn valid(value: Json) -> bool {
+  ret false
+}
+
+pub fn error(value: Json) -> str {
+  ret ""
+}
+
+pub fn len(value: Json) -> long {
+  ret 0
+}
+
+pub fn at(value: Json, index: long) -> Json {
+  ret 0
+}
+
+pub fn get(value: Json, key: str) -> Json {
+  ret 0
+}
+
+pub fn has(value: Json, key: str) -> bool {
+  ret false
+}
+
+pub fn keys(value: Json) -> [str] {
+  ret []
+}
+
+pub fn as_string(value: Json) -> str {
+  ret ""
+}
+
+pub fn as_number(value: Json) -> str {
+  ret ""
+}
+
+pub fn as_bool(value: Json) -> bool {
+  ret false
+}
+
+pub fn null() -> Json {
+  ret 0
+}
+
+pub fn from_bool(value: bool) -> Json {
+  ret 0
+}
+
+pub fn from_number(value: str) -> Json {
+  ret 0
+}
+
+pub fn from_string(value: str) -> Json {
+  ret 0
+}
+
+pub fn array(values: [Json]) -> Json {
+  ret 0
+}
+
+pub fn object(keys: [str], values: [Json]) -> Json {
+  ret 0
+}

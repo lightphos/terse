@@ -230,7 +230,10 @@ Dots in the path become directories: `use foo.bar` → `foo/bar.te`.
 2. **Parallel `src/`** when under `tst/` (`tst/usage/t_mod.te` → `src/usage/mod.te`)  
 3. Project **`lib/<module>.te`** (optional packages shipped with Terse)  
 4. Project **`src/<module>.te`** (application modules)  
-5. Project root / cwd / parent fallbacks  
+5. Project root / cwd / parent fallbacks
+6. User-installed modules under `TERSE_LIB`, or `${TERSE_HOME}/lib`
+   (default `~/.terse/lib`)
+7. Compiler and cwd fallbacks
 
 For `use std.*` only:
 
@@ -245,7 +248,7 @@ Optional libraries that ship with the Terse tree but are **not** part of the fro
 | File | Import | Call style |
 |------|--------|------------|
 | `lib/calc/math.te` | `use calc.math` | `math.abs(x)`, `math.fact(5)` (alias = last segment) |
-| `lib/cnx/http.te` | `use cnx.http` | `http.srv(...)`, `http.success(...)` |
+| `lib/cnx/http.te` | `use cnx.http` | `http.srv(...)`, `http.success(...)`, `http.get(...)`, `http.post(...)` |
 | `lib/std/tst.te` | `use std.tst` | `tst.eq(...)` |
 
 **Path rule:** `use a.b.c` maps to path segments under `lib/` or `src/` (first hit wins):
@@ -253,7 +256,8 @@ Optional libraries that ship with the Terse tree but are **not** part of the fro
 1. Next to the importing file  
 2. `lib/a/b/c.te`  
 3. `src/a/b/c.te`  
-4. Project root `a/b/c.te`  
+4. Project root `a/b/c.te`
+5. User-installed module root `a/b/c.te`
 
 Alias is the **last** segment (`use calc.math` → `math`). In `tst/` sources, public names are also available unqualified.
 
@@ -261,6 +265,12 @@ Rules:
 
 - Export functions and records with **`pub`** (tests under `tst/` may see non-`pub` too)
 - Prefer package paths under `lib/` for optional libraries
+- Third-party modules can be placed at `~/.terse/lib/<path>.te` (Windows:
+  `%USERPROFILE%\.terse\lib\<path>.te`). `TERSE_HOME` changes the home directory
+  and `TERSE_LIB` overrides the module root. For example,
+  `~/.terse/lib/acme/math.te` is imported with `use acme.math`, then called as
+  `math.answer()`.
+- Project-local modules take precedence over user-installed modules.
 - No package registry yet — “install” means the file is on the search path
 - Optional: `python3 compiler/tersec.py lib lib/calc/math.te` builds `~/.terse/out/lib/...`
 
@@ -491,6 +501,40 @@ Bodies in `lib/std/io.te` are stubs. The host lowers `io.*` / `sock.*` / `fs.*` 
 runtime set** in `runtime.c`: `fs_*`, `sock_*`, and `terse_loop_await_*` (for `~>` under `~~>`).
 Do not add new host I/O without updating this list and `lib/std/io.te`.
 
+### `std.json`
+
+`use std.json` provides an immutable, general JSON value tree. `Json` is an
+opaque host handle; inspect it with the module functions rather than treating
+the handle as an integer.
+
+```terse
+json.parse(source) -> Json
+json.stringify(value) -> str
+json.kind(value) -> str                 // null, bool, number, string, array, object, error
+json.valid(value) -> bool
+json.error(value) -> str
+json.len(value) -> long                 // array/object item count or string byte length
+json.at(array, index) -> Json
+json.get(object, key) -> Json
+json.has(object, key) -> bool
+json.keys(object) -> [str]
+json.as_string(value) -> str
+json.as_number(value) -> str            // preserves the JSON number spelling
+json.as_bool(value) -> bool
+json.null() -> Json
+json.from_bool(value) -> Json
+json.from_number(source) -> Json
+json.from_string(value) -> Json
+json.array(values) -> Json
+json.object(keys, values) -> Json
+```
+
+Malformed input, missing object properties, and invalid array indexes produce
+an invalid `Json`; check `valid` and read its message with `error`. Calling a
+typed accessor with the wrong kind is a runtime error. `stringify` preserves
+object member order and number spelling, and escapes strings as JSON requires.
+The host compiler provides this package; `tc.te` does not yet support it.
+
 ### `std.err`
 ```
 err(message)             // raise a string error; caught by the nearest trap
@@ -582,7 +626,8 @@ Bindings and assignments copy container values. This is a frozen value-like
 model, not C pointer sharing.
 
 ### Limited / not part of the freeze
-`json` (limited), list `map`, minimal `http.serve` (limited). SQL/`db` is **disabled** in lean builds.
+List `map` and minimal `http.serve` remain limited.
+SQL/`db` is **disabled** in lean builds.
 
 ---
 
@@ -633,17 +678,20 @@ Other type-checker findings may be printed as `type warning: …` without aborti
 ### Source locations
 
 When the AST carries line/column, diagnostics use
-`path:line:col: message`. Locations are currently provided for unknown names
-and functions, return and body-yield mismatches, declared bindings, assignments,
-tuple destructuring and tuple patterns, list/map elements and keys, parameter
-defaults, function arguments, and incompatible `if`/ternary branches.
+`path:line:col: message`. Locations are currently provided for unknown names,
+functions, and declared types; invalid member and index operations; return and
+body-yield mismatches; declared bindings; assignments; tuple destructuring and
+tuple patterns; list/map elements and keys; parameter defaults; function
+arguments; and incompatible `if`/ternary branches.
 
 ### C backend failures
 
 When C compilation or linking fails, the host compiler prefixes the first
-backend diagnostic with the Terse source path and phase. Remaining C compiler
-output is included for context; C source line numbers refer to generated C,
-not directly to Terse source.
+backend diagnostic with its phase and includes the remaining compiler output.
+Generated function bodies carry C line directives, so errors within a body
+point to that function body's Terse source line. This is a best-effort line
+location, not an expression column; errors in generated runtime/declaration
+code and linker diagnostics may still point only to generated C.
 
 ### Loops
 
