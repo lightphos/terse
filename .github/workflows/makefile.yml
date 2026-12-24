@@ -49,6 +49,36 @@ jobs:
         TERSE_NO_TLS: "1"
       run: make verify
 
+    - name: Package Windows distribution
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $null = New-Item -ItemType Directory -Force dist
+        $null = New-Item -ItemType Directory -Force dist/terse-windows
+        Copy-Item install.ps1,support/install.ps1,README.md,tc -Destination dist/terse-windows -Recurse
+        Copy-Item compiler,lib,doc -Destination dist/terse-windows -Recurse
+        python compiler/tersec.py build compiler/tc.te -o dist/terse-windows/tc-stage0 --no-libs -f
+        Compress-Archive -Path dist/terse-windows/* -DestinationPath dist/terse-windows.zip -Force
+
+    - name: Smoke test Windows installer
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $home = Join-Path $env:TEMP "terse-installer-smoke"
+        & ./install.ps1 -TerseHome $home -SkipTls -Force
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        foreach ($name in @("tc.cmd", "tersec.cmd", "te.exe")) {
+          $path = Join-Path $home "bin\$name"
+          if (-not (Test-Path $path)) { throw "Installer did not create $path" }
+        }
+
+    - name: Upload Windows distribution
+      if: runner.os == 'Windows'
+      uses: actions/upload-artifact@v4
+      with:
+        name: terse-windows
+        path: dist/terse-windows.zip
+
     - name: Run verify (macOS)
       if: runner.os == 'macOS'
       run: make verify

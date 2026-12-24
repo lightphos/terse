@@ -2,6 +2,8 @@
 """Terse Parser — recursive-descent parser from tokens to AST."""
 from __future__ import annotations
 
+from .diagnostics import TerseDiagnostic
+
 from .lexer import TT, Tok, Lexer
 from .ast import (
     TypeNode, Param, Expr, IntLit, FloatLit, BoolLit, StrLit, Var,
@@ -16,6 +18,10 @@ from .ast import (
 
 
 class Parser:
+    def _syntax_error(self, message, token=None):
+        token = token or self.cur()
+        raise TerseDiagnostic(message, getattr(token, "line", 0), getattr(token, "col", 0))
+
     def _name_token(self):
         """IDENT or reserved call names pr / npr."""
         if self.match(TT.PR, TT.NPR, TT.IDENT):
@@ -37,7 +43,11 @@ class Parser:
     def expect(self, tt):
         if self.cur().t != tt:
             t = self.cur()
-            raise SyntaxError(f"expected {tt.name} got {t.t.name}('{t.v}') at {t.line}:{t.col}")
+            raise TerseDiagnostic(
+                f"expected {tt.name}, got {t.t.name}('{t.v}')",
+                t.line,
+                t.col,
+            )
         return self.adv()
 
     def match(self, *ts):
@@ -221,7 +231,7 @@ class Parser:
                 if self.match(TT.SEMI): self.adv()
             elif self.match(TT.GO):
                 if go_body is not None:
-                    raise SyntaxError("multiple go entry points")
+                    self._syntax_error("multiple go entry points")
                 go_body = self.parse_go()
             elif self.match(TT.VAL, TT.VAR):
                 name, val, typ = self.parse_binding()
@@ -232,14 +242,18 @@ class Parser:
                 top_stmts.append(('expr', self.parse_expr()))
                 if self.match(TT.SEMI): self.adv()
         if any(function.name == 'main' for function in fs):
-            raise SyntaxError("fn main is no longer an entry point; use go { ... } or go()")
+            main_fn = next(function for function in fs if function.name == 'main')
+            self._syntax_error(
+                "fn main is no longer an entry point; use go { ... } or go()",
+                getattr(main_fn, "_first_token", self.cur()),
+            )
         toplevel = None
         if go_body is not None:
             if top_stmts:
-                raise SyntaxError("top-level statements cannot accompany a go entry point")
+                self._syntax_error("top-level statements cannot accompany a go entry point")
             toplevel = go_body
         elif top_stmts:
-            raise SyntaxError("program entry point required; use go { ... } or go()")
+            self._syntax_error("program entry point required; use go { ... } or go()")
         return Program(fs, recs, enums, sigs, methods, toplevel, uses, fixes, aliases)
 
     def parse_go(self):

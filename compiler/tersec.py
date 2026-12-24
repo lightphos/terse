@@ -34,6 +34,7 @@ try:
         _subst_type_node,
         _mangle_generic,
     )
+    from .diagnostics import TerseDiagnostic, format_exception
 except ImportError:
     from tersec.lexer import TT, Tok, Lexer
     from tersec.ast import (
@@ -60,6 +61,7 @@ except ImportError:
         _subst_type_node,
         _mangle_generic,
     )
+    from tersec.diagnostics import TerseDiagnostic, format_exception
 
 try:
     from .codegen import CodeGen, get_runtime
@@ -1023,8 +1025,11 @@ def _format_c_backend_failure(source_path, phase, output):
     """Format gcc/clang failures and prefer Terse source locations when available."""
     details = (output or "").strip().splitlines()
     markers = ("error:", "fatal error:", "undefined reference", "cannot find", "collect2:")
-    # Prefer lines that look like path:line:col: error: ...
-    loc_re = re.compile(r'^(.+?):(\d+):(?:(\d+):)?\s*(?:fatal )?error:\s*(.*)$', re.I)
+    # Accept path:line:col:error and path:line:error forms.
+    loc_re = re.compile(
+        r'^(.+?):(\d+)(?::(\d+))?\s*:?\s*(?:fatal )?error:\s*(.*)$',
+        re.I,
+    )
     error_index = None
     loc_match = None
     for i, line in enumerate(details):
@@ -1268,11 +1273,10 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             print(f"Compiled -> {out_bin}", file=sys.stderr)
         return 0
     except SyntaxError as e:
-        print(f"Syntax error: {e}", file=sys.stderr)
+        print(format_exception(source_path, e), file=sys.stderr)
         return 1
     except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
-        import traceback; traceback.print_exc()
+        print(format_exception(source_path, e), file=sys.stderr)
         return 1
 
 def main():
@@ -1303,8 +1307,12 @@ def main():
         ap.error("command and source are required (unless -v)")
     if args.announce:
         print(f"compile {args.source}")
-    with open(args.source, encoding="utf-8") as f:
-        src = f.read()
+    try:
+        with open(args.source, encoding="utf-8") as f:
+            src = f.read()
+    except OSError as e:
+        print(f"{os.path.abspath(args.source)}: I/O error: {e}", file=sys.stderr)
+        sys.exit(1)
     if args.command == "check":
         try:
             prog = _load_source_modules(Parser(Lexer(src).tokenize()).parse_program(), args.source)
@@ -1316,7 +1324,8 @@ def main():
                 sys.exit(1)
             print("OK"); sys.exit(0)
         except Exception as e:
-            print(e); sys.exit(1)
+            print(format_exception(args.source, e), file=sys.stderr)
+            sys.exit(1)
     if args.command == "lib":
         sys.exit(compile_terse(src, args.output, args.keep_c, args.verbose, args.source,
                                as_lib=True, force=args.force))

@@ -76,6 +76,17 @@ The Windows installer includes the prebuilt `te.exe` launcher. Compiling Terse
 programs still uses the installed Python and GCC toolchain; HTTPS additionally
 needs the MSYS2 OpenSSL package (`mingw-w64-ucrt-x86_64-openssl`).
 
+PowerShell-native installation is also supported without MSYS2 shell setup:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+irm https://raw.githubusercontent.com/lightphos/terse/main/install.ps1 | iex
+```
+
+The installer detects Python 3.12+ and GCC/Clang, installs `tc`, `tersec`, and
+`te.exe` under `$env:USERPROFILE\.terse\bin`, adds that directory to the user
+PATH, and copies the compiler and standard libraries under `%USERPROFILE%\.terse`.
+
 ## Third-party modules
 
 Put a module at `~/.terse/lib/acme/math.te` (Windows:
@@ -120,6 +131,7 @@ lib/          Standard and optional packages
 src/          Examples
 tst/          Tests (t_*.te)
 install.sh    Install tc/tersec wrappers and the te launcher
+install.ps1   PowerShell-native Windows installer
 SPEC.md       Language specification
 BNF.md        Grammar
 benchmark/    HTTP concurrency notes

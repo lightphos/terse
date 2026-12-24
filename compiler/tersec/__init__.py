@@ -15,6 +15,7 @@ from .utils import (
     _subst_type_node,
     _mangle_generic,
 )
+from .diagnostics import TerseDiagnostic, format_exception
 
 __all__ = [
     'TT', 'Tok', 'Lexer',
@@ -23,4 +24,5 @@ __all__ = [
     '_mangle_overload', '_resolve_overload', '_types_compatible',
     '_type_node_name', '_subst_type_name', '_subst_type_node',
     '_mangle_generic',
+    'TerseDiagnostic', 'format_exception',
 ]

@@ -2,6 +2,7 @@
 """Terse Lexer — tokenizes source code into tokens."""
 from dataclasses import dataclass
 from typing import List, Any
+from .diagnostics import TerseDiagnostic
 from enum import Enum, auto
 
 
@@ -274,6 +275,6 @@ class Lexer:
                     self.adv()
                     self.toks.append(Tok(m[c], c, ln, cl))
                 else:
-                    raise SyntaxError(f"bad char '{c}' at {ln}:{cl}")
+                    raise TerseDiagnostic(f"bad character '{c}'", ln, cl)
         self.toks.append(Tok(TT.EOF, None, self.line, self.col))
         return self.toks

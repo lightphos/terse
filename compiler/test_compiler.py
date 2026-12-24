@@ -67,7 +67,78 @@ def assert_result(test: unittest.TestCase, src: str, expected: str):
     test.assertEqual(lines[-1], expected, msg=f"stdout={out!r} stderr={err!r}")
 
 
+class TestWindowsDistribution(unittest.TestCase):
+    def test_powershell_installer_copies_compiler_and_launchers(self):
+        installer = os.path.join(ROOT, "..", "install.ps1")
+        with open(installer, "r", encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("Python 3.12+", text)
+        self.assertIn("tc.cmd", text)
+        self.assertIn("te.exe", text)
+        self.assertIn("SetEnvironmentVariable", text)
+        self.assertIn("tersec.py", text)
+
+    def test_support_installer_delegates_to_root_installer(self):
+        installer = os.path.join(ROOT, "..", "support", "install.ps1")
+        with open(installer, "r", encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("rootInstaller", text)
+        self.assertIn("Split-Path", text)
+
+    def test_windows_ci_uploads_distribution_artifact(self):
+        workflow = os.path.join(ROOT, "..", ".github", "workflows", "makefile.yml")
+        with open(workflow, "r", encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("Package Windows distribution", text)
+        self.assertIn("terse-windows.zip", text)
+        self.assertIn("actions/upload-artifact@v4", text)
+        self.assertIn("Smoke test Windows installer", text)
+
+
 class TestBackendSourceLocations(unittest.TestCase):
+    def test_malformed_source_has_located_syntax_diagnostic(self):
+        _, code, log = compile_src(textwrap.dedent("""\
+            go {
+              val n = }
+            }
+        """))
+        self.assertNotEqual(code, 0)
+        self.assertRegex(log, r":\d+:\d+: syntax error:")
+        self.assertNotIn("Traceback", log)
+
+    def test_missing_source_has_io_diagnostic_without_traceback(self):
+        missing = os.path.join(tempfile.gettempdir(), "terse_missing_48231.te")
+        r = subprocess.run(
+            [sys.executable, TERSEC, "check", missing],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("I/O error:", r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+
+    def test_backend_diagnostic_accepts_missing_column(self):
+        source_path = os.path.abspath(os.path.join(tempfile.gettempdir(), "mapped.te"))
+        output = f'{source_path}:12: error: invalid generated declaration'
+
+        message = load_tersec_driver()._format_c_backend_failure(
+            source_path, "C compilation", output
+        )
+
+        self.assertIn(f"failed at '{source_path}:12'", message)
+        self.assertIn("invalid generated declaration", message)
+
+    def test_linker_diagnostic_has_source_and_phase(self):
+        source_path = os.path.abspath(os.path.join(tempfile.gettempdir(), "linked.te"))
+        output = "undefined reference to `terse_missing_symbol'"
+
+        message = load_tersec_driver()._format_c_backend_failure(
+            source_path, "linking", output
+        )
+
+        self.assertIn("C backend linking failed for", message)
+        self.assertIn("undefined reference", message)
+
     def test_backend_diagnostic_prefers_mapped_terse_location(self):
         source_path = os.path.abspath(os.path.join(tempfile.gettempdir(), "mapped.te"))
         output = f"{source_path}:2:7: error: invalid generated expression"

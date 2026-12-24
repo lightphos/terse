@@ -279,10 +279,10 @@ Ship host features that move the four usability needles; lift into **`tc.te` onl
 - [x] Host language work in §2.0, §2.1, and §2.3–§2.6 is implemented, documented, and tested.
 - [x] `make verify` runs in CI on Linux, macOS, and Windows (MSYS2 UCRT64).
 - [x] File I/O, JSON, HTTP, and sockets are documented and tested; loopback HTTP client/server tests exercise TCP operations.
-- [ ] **Diagnostics (§2.2, in progress):** audit remaining hard errors and recovery defaults; map generated runtime/declaration and linker failures back to Terse locations.
+- [x] **Diagnostics (§2.2, complete):** located type and syntax failures, missing-source I/O diagnostics, and GCC/MinGW link diagnostics avoid traceback noise; generated function-body and backend locations are mapped where `#line` data is available.
 
 ### Platform status
-- [ ] **Windows (partial):** MSYS2 UCRT64 install and quick start are documented; the driver handles TLS for `use cnx.http`, `.exe`/`-mconsole`, and common MinGW PATH/DLL failures. A PowerShell-native installer and prebuilt compiler are not provided.
+- [x] **Windows:** MSYS2 UCRT64 install and quick start are documented; PowerShell-native installation, `tc`/`tersec` wrappers, `te.exe`, TLS handling, `.exe`/`-mconsole`, common MinGW PATH/DLL diagnostics, Windows CI verification, installer smoke tests, and prebuilt stage0 distribution packaging are implemented.
 - [ ] **Native compiler (partial):** a basic Linux stage0 compile/run works after bootstrap; Windows-native setup and multi-file module support remain outstanding.
 
 ### Native lift triggers
