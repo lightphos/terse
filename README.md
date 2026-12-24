@@ -8,7 +8,6 @@ A compact, statically typed language that compiles to native binaries.
 curl -fsSL https://raw.githubusercontent.com/lightphos/terse/main/install.sh | sh
 ```
 
-From a local clone, run `./install.sh` directly (do not pipe it into another `sh`).
 
 Installs the host compiler wrapper (`tc`/`tersec`) and the `te` launcher.
 
@@ -128,7 +127,7 @@ benchmark/    HTTP concurrency notes
 
 ## Language (see SPEC)
 
-Details are in **[SPEC.md](./SPEC.md)** and **[BNF.md](./BNF.md)**. Topics covered there:
+Details are in **[SPEC.md](./doc/.SPEC.md)** and **[BNF.md](./doc/BNF.md)**. Topics covered there:
 
 - Keywords
 - Types and primitives (`long`, `int`, `str`, lists, maps, …)
@@ -149,7 +148,7 @@ te [-b|-r|t] {app} -h
 
 ## Roadmap
 
-**[Roadmap.md](./roadmap.md)** 
+**[Roadmap.md](./doc/roadmap.md)** 
 
 ## License
 
