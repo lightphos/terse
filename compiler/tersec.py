@@ -1318,6 +1318,8 @@ def main():
                     help="build target (native or Windows MinGW cross-compile)")
     ap.add_argument("--diagnostics", choices=["text", "json"], default="text",
                     help="diagnostic format for check (default: text)")
+    ap.add_argument("--stdin", action="store_true",
+                    help="read check source from stdin (source path is still required)")
     ap.add_argument("command", nargs="?", choices=["build", "run", "check", "lib"])
     ap.add_argument("source", nargs="?")
     ap.add_argument("-o", "--output", default=None)
@@ -1327,6 +1329,8 @@ def main():
     args = ap.parse_args()
     if args.diagnostics != "text" and args.command != "check":
         ap.error("--diagnostics is supported only with the check command")
+    if args.stdin and args.command != "check":
+        ap.error("--stdin is supported only with the check command")
     if args.target == "windows":
         os.environ["TERSE_TARGET"] = "windows"
     else:
@@ -1338,21 +1342,24 @@ def main():
         ap.error("command and source are required (unless -v)")
     if args.announce:
         print(f"compile {args.source}")
-    try:
-        with open(args.source, encoding="utf-8") as f:
-            src = f.read()
-    except OSError as e:
-        if args.command == "check" and args.diagnostics == "json":
-            _write_check_json([{
-                "file": os.path.abspath(args.source),
-                "line": None,
-                "column": None,
-                "severity": "error",
-                "message": f"I/O error: {e}",
-            }])
+    if args.stdin:
+        src = sys.stdin.read()
+    else:
+        try:
+            with open(args.source, encoding="utf-8") as f:
+                src = f.read()
+        except OSError as e:
+            if args.command == "check" and args.diagnostics == "json":
+                _write_check_json([{
+                    "file": os.path.abspath(args.source),
+                    "line": None,
+                    "column": None,
+                    "severity": "error",
+                    "message": f"I/O error: {e}",
+                }])
+                sys.exit(1)
+            print(f"{os.path.abspath(args.source)}: I/O error: {e}", file=sys.stderr)
             sys.exit(1)
-        print(f"{os.path.abspath(args.source)}: I/O error: {e}", file=sys.stderr)
-        sys.exit(1)
     if args.command == "check":
         try:
             prog = _load_source_modules(Parser(Lexer(src).tokenize()).parse_program(), args.source)

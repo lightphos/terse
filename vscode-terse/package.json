@@ -88,7 +88,7 @@
         "terse.checkOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Show compiler diagnostics when a Terse file is opened or saved."
+          "description": "Show compiler diagnostics when a Terse file is opened, changed, or saved."
         }
       }
     }

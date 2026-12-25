@@ -62,6 +62,7 @@ function runProcess(
   command: string,
   args: string[],
   cwd: string,
+  input?: string,
 ): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd });
@@ -72,6 +73,12 @@ function runProcess(
     child.stderr?.on('data', (data) => { stderr += data.toString(); });
     child.on('error', reject);
     child.on('close', (code) => resolve({ stdout, stderr, code: code ?? -1 }));
+    if (input !== undefined) {
+      child.stdin?.on('error', (error) => {
+        if ((error as NodeJS.ErrnoException).code !== 'EPIPE') reject(error);
+      });
+      child.stdin?.end(input);
+    }
   });
 }
 
@@ -167,7 +174,8 @@ function queueDiagnostics(document: vscode.TextDocument): void {
 }
 
 async function refreshDiagnostics(document: vscode.TextDocument): Promise<void> {
-  if (!isTerseDocument(document)) return;
+  if (!isTerseDocument(document) || document.isClosed) return;
+  const version = document.version;
   const config = vscode.workspace.getConfiguration('terse');
   if (!config.get<boolean>('checkOnSave', true)) {
     diagnosticCollection.delete(document.uri);
@@ -180,15 +188,18 @@ async function refreshDiagnostics(document: vscode.TextDocument): Promise<void> 
   try {
     const result = await runProcess(
       compiler.command,
-      [...compiler.args, 'check', document.uri.fsPath, '--diagnostics', 'json'],
+      [...compiler.args, 'check', document.uri.fsPath, '--stdin', '--diagnostics', 'json'],
       cwd,
+      document.getText(),
     );
     const diagnostics = parseCheckOutput(result.stdout, result.stderr, document.uri.fsPath);
     if (result.code !== 0 && diagnostics.length === 0) {
       throw new Error(formatProcessFailure(result));
     }
+    if (document.isClosed || document.version !== version) return;
     diagnosticCollection.set(document.uri, diagnostics);
   } catch (error) {
+    if (document.isClosed || document.version !== version) return;
     diagnosticCollection.delete(document.uri);
     const message = error instanceof Error ? error.message : String(error);
     outputChannel.appendLine(`Diagnostics failed for ${document.fileName}: ${message}`);
@@ -327,6 +338,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('terse.test', testCommand),
     diagnosticCollection,
     vscode.workspace.onDidOpenTextDocument(queueDiagnostics),
+    vscode.workspace.onDidChangeTextDocument((event) => queueDiagnostics(event.document)),
     vscode.workspace.onDidSaveTextDocument(queueDiagnostics),
     vscode.workspace.onDidCloseTextDocument((document) => {
       const key = document.uri.toString();

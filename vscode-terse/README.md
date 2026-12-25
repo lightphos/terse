@@ -8,8 +8,9 @@ Terse source files. It uses the installed host compiler (`tersec`) by default.
 - `Terse: Test All` — compiles and runs the workspace's `tst/t_*.te` tests
 
 Compiler errors and type errors appear in VS Code's Problems panel when a `.te`
-file is opened or saved. Diagnostics are refreshed after saving (not on every
-keystroke).
+file is opened, edited, or saved. While editing, checks are debounced and use
+the current in-memory buffer, so unsaved changes are diagnosed without writing
+temporary files. Set `terse.checkOnSave` to `false` to disable diagnostics.
 
 ## Requirements
 

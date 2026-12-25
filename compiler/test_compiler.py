@@ -232,6 +232,41 @@ class TestCliDiagnostics(unittest.TestCase):
         self.assertEqual(payload["diagnostics"][0]["file"], os.path.abspath(missing_path))
         self.assertIn("I/O error:", payload["diagnostics"][0]["message"])
 
+    def test_json_check_reads_stdin_and_keeps_document_path(self):
+        with tempfile.TemporaryDirectory(prefix="terse_stdin_diag_") as tmp:
+            source_path = os.path.join(tmp, "unsaved.te")
+            result = subprocess.run(
+                [
+                    sys.executable, TERSEC, "check", source_path,
+                    "--stdin", "--diagnostics", "json",
+                ],
+                input="go {\n  pr(missing_name)\n}\n",
+                capture_output=True,
+                text=True,
+            )
+
+        payload = json.loads(result.stdout)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(payload["diagnostics"][0]["file"], os.path.abspath(source_path))
+        self.assertEqual(payload["diagnostics"][0]["line"], 2)
+        self.assertIn("missing_name", payload["diagnostics"][0]["message"])
+
+    def test_json_check_stdin_success_shape(self):
+        with tempfile.TemporaryDirectory(prefix="terse_stdin_diag_") as tmp:
+            result = subprocess.run(
+                [
+                    sys.executable, TERSEC, "check",
+                    os.path.join(tmp, "unsaved.te"),
+                    "--stdin", "--diagnostics", "json",
+                ],
+                input='go { pr("ok") }\n',
+                capture_output=True,
+                text=True,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"version": 1, "diagnostics": []})
+
 
 class TestJsonDiagnostics(unittest.TestCase):
     def test_json_rejects_wrong_handle_type_before_c_compilation(self):

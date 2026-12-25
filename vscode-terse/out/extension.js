@@ -45,7 +45,7 @@ function compilerCommand(cwd) {
 function isTerseDocument(document) {
     return document.uri.scheme === 'file' && path.extname(document.fileName) === '.te';
 }
-function runProcess(command, args, cwd) {
+function runProcess(command, args, cwd, input) {
     return new Promise((resolve, reject) => {
         const child = (0, child_process_1.spawn)(command, args, { cwd });
         let stdout = '';
@@ -54,6 +54,13 @@ function runProcess(command, args, cwd) {
         child.stderr?.on('data', (data) => { stderr += data.toString(); });
         child.on('error', reject);
         child.on('close', (code) => resolve({ stdout, stderr, code: code ?? -1 }));
+        if (input !== undefined) {
+            child.stdin?.on('error', (error) => {
+                if (error.code !== 'EPIPE')
+                    reject(error);
+            });
+            child.stdin?.end(input);
+        }
     });
 }
 function formatProcessFailure(result) {
@@ -139,8 +146,9 @@ function queueDiagnostics(document) {
     }, 250));
 }
 async function refreshDiagnostics(document) {
-    if (!isTerseDocument(document))
+    if (!isTerseDocument(document) || document.isClosed)
         return;
+    const version = document.version;
     const config = vscode.workspace.getConfiguration('terse');
     if (!config.get('checkOnSave', true)) {
         diagnosticCollection.delete(document.uri);
@@ -150,14 +158,18 @@ async function refreshDiagnostics(document) {
     const cwd = workspace?.uri.fsPath ?? path.dirname(document.uri.fsPath);
     const compiler = compilerCommand(cwd);
     try {
-        const result = await runProcess(compiler.command, [...compiler.args, 'check', document.uri.fsPath, '--diagnostics', 'json'], cwd);
+        const result = await runProcess(compiler.command, [...compiler.args, 'check', document.uri.fsPath, '--stdin', '--diagnostics', 'json'], cwd, document.getText());
         const diagnostics = parseCheckOutput(result.stdout, result.stderr, document.uri.fsPath);
         if (result.code !== 0 && diagnostics.length === 0) {
             throw new Error(formatProcessFailure(result));
         }
+        if (document.isClosed || document.version !== version)
+            return;
         diagnosticCollection.set(document.uri, diagnostics);
     }
     catch (error) {
+        if (document.isClosed || document.version !== version)
+            return;
         diagnosticCollection.delete(document.uri);
         const message = error instanceof Error ? error.message : String(error);
         outputChannel.appendLine(`Diagnostics failed for ${document.fileName}: ${message}`);
@@ -274,7 +286,7 @@ async function testCommand() {
     }
 }
 function activate(context) {
-    context.subscriptions.push(vscode.commands.registerCommand('terse.compile', compileCommand), vscode.commands.registerCommand('terse.run', runCommand), vscode.commands.registerCommand('terse.test', testCommand), diagnosticCollection, vscode.workspace.onDidOpenTextDocument(queueDiagnostics), vscode.workspace.onDidSaveTextDocument(queueDiagnostics), vscode.workspace.onDidCloseTextDocument((document) => {
+    context.subscriptions.push(vscode.commands.registerCommand('terse.compile', compileCommand), vscode.commands.registerCommand('terse.run', runCommand), vscode.commands.registerCommand('terse.test', testCommand), diagnosticCollection, vscode.workspace.onDidOpenTextDocument(queueDiagnostics), vscode.workspace.onDidChangeTextDocument((event) => queueDiagnostics(event.document)), vscode.workspace.onDidSaveTextDocument(queueDiagnostics), vscode.workspace.onDidCloseTextDocument((document) => {
         const key = document.uri.toString();
         const timer = diagnosticTimers.get(key);
         if (timer)
