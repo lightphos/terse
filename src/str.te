@@ -27,11 +27,11 @@ fn chkJoin() -> str {
 }
 fn chkUp() -> str { 
   ret str.up("Hello")
-}   // "HELLO"
+}
 
 fn chkLow() -> str {
   ret str.low("Hello")
-}  // "hello"   
+}    
 
 fn parseFail() -> int {
   val res = str.parse("whoops")
@@ -50,6 +50,6 @@ go {
   pr(chkParse())
   pr(chkSplit())
   pr(chkJoin( ))
-  pr(chkUp())   // "HELLO"
-  pr(chkLow())  // "hello"
+  pr(chkUp())  
+  pr(chkLow())  
 }

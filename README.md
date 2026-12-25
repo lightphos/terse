@@ -107,6 +107,7 @@ make tcc && make tcc1 && make bootstrap   # native frontend stages
 
 C Intermediate:
 python3 compiler/tersec.py build src/hi.te -o out/hi --keep-c
+```
 
 Cross-compiling a Windows executable from Linux:
 
@@ -122,6 +123,23 @@ Override the cross-compiler with `MINGW_CC` or `CC`:
 MINGW_CC=x86_64-w64-mingw32-gcc \
 python3 compiler/tersec.py build src/hi.te --target windows -o out/hi
 ```
+
+## VS Code
+
+The preview extension provides source diagnostics on open/save, plus compile,
+run, and test commands. See the [extension guide](./vscode-terse/README.md).
+
+To package it locally:
+
+```bash
+cd vscode-terse
+npm ci
+npm run compile
+npx vsce package
+```
+
+Install the generated `.vsix` from VS Code's **Extensions: Install from VSIX...**
+command. The extension requires the Terse host compiler (`tersec`) on `PATH`.
 
 ## Layout
 
@@ -139,7 +157,7 @@ benchmark/    HTTP concurrency notes
 
 ## Language (see SPEC)
 
-Details are in **[SPEC.md](./doc/.SPEC.md)** and **[BNF.md](./doc/BNF.md)**. Topics covered there:
+Details are in **[SPEC.md](./doc/SPEC.md)** and **[BNF.md](./doc/BNF.md)**. Topics covered there:
 
 - Keywords
 - Types and primitives (`long`, `int`, `str`, lists, maps, …)
@@ -160,7 +178,7 @@ te [-b|-r|t] {app} -h
 
 ## Roadmap
 
-**[Roadmap.md](./doc/roadmap.md)** 
+**[roadmap.md](./doc/roadmap.md)**
 
 ## License
 

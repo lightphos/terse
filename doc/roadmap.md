@@ -235,7 +235,10 @@ No silent expansion of std without a SPEC/BNF note.
 
 ## 4. Medium-term (usable beyond the author)
 
-1. **LSP / editor basics** — syntax highlight + diagnostics from host (or external wrapper)  
+1. **Editor basics (In progress)** — the VS Code preview uses host `check`
+   diagnostics in Problems on file open/save; CLI JSON diagnostics provide the
+   editor boundary. Compile/run/test commands use the configured host compiler.
+   Remaining: unsaved-buffer checking and a language server are not included.
    - **`tc.te`:** not involved
 2. **Package layout / tpm** — deferred; design in `tpm_spec.md` (install into `lib/`, lockfile, no compiler changes)
    - **`tc.te`:** not involved until a Terse-written tpm needs HTTP/hash

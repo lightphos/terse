@@ -2,14 +2,15 @@
 
 Steps to publish the extension so it can be installed into main VS Code.
 
-1. Create a publisher (one-time):
+1. Confirm or create the Marketplace publisher matching `publisher` in
+   `package.json` (currently `lightphos`):
 
    ```bash
-   npm install -g vsce
-   vsce create-publisher <your-publisher-name>
+   npx vsce create-publisher lightphos
    ```
 
    Follow prompts — you'll need to provide a Microsoft account and verify.
+   If you use a different publisher ID, update `package.json` before packaging.
 
 2. Create a Personal Access Token (PAT) for publishing (follow vsce docs). Then export it:
 
@@ -29,8 +30,8 @@ Steps to publish the extension so it can be installed into main VS Code.
 4. After publishing, your extension will appear in the Marketplace under your publisher.
 
 Notes:
-- Make sure `publisher` in `package.json` matches the publisher you created.
-- The Marketplace requires a 128x128 PNG icon for the published extension; if you want to publish, replace `images/icon.svg` with a `images/icon.png` of that size.
+- `images/icon.png` is currently a 1x1 placeholder. Replace it with a designed
+  128x128 PNG before Marketplace publishing.
 - See https://code.visualstudio.com/api/working-with-extensions/publishing-extension for more details.
 
 Note: this repository now contains a `LICENSE` file (MIT). Packaging via `vsce package` will no longer prompt about a missing license.

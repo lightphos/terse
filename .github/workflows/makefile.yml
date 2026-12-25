@@ -17,6 +17,12 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Build VS Code extension
+      working-directory: vscode-terse
+      run: |
+        npm ci
+        npm run compile
+
     - name: Setup Python
       uses: actions/setup-python@v5
       with:

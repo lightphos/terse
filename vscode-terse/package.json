@@ -1,9 +1,9 @@
 {
   "name": "vscode-terse",
   "displayName": "Terse Compiler",
-  "description": "Compile and run Terse files using compiler/tersec.py",
+  "description": "Terse source diagnostics, compile, run, and test commands",
   "version": "0.0.1",
-  "publisher": "your-name",
+  "publisher": "lightphos",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -19,9 +19,9 @@
   "icon": "images/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-name/vscode-terse"
+    "url": "https://github.com/lightphos/terse"
   },
-  "homepage": "https://github.com/your-name/vscode-terse",
+  "homepage": "https://github.com/lightphos/terse/tree/main/vscode-terse",
   "keywords": ["terse","compiler","language","terse-lang"],
   "license": "MIT",
   "contributes": {
@@ -70,12 +70,33 @@
         "scopeName": "source.terse",
         "path": "./syntaxes/terse.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Terse",
+      "properties": {
+        "terse.compilerPath": {
+          "type": "string",
+          "default": "tersec",
+          "description": "Path or command name of the Terse host compiler."
+        },
+        "terse.compilerArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Arguments passed to the Terse compiler before each command."
+        },
+        "terse.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show compiler diagnostics when a Terse file is opened or saved."
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "npx tsc -p ./"
-    ,"package": "vsce package",
+    "compile": "npx tsc -p ./",
+    "package": "vsce package",
     "publish": "vsce publish"
   },
   "devDependencies": {

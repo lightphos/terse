@@ -7,6 +7,7 @@ Exit code may equal the go result when non-zero; tests primarily assert stdout.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import socket
 import subprocess
@@ -171,6 +172,65 @@ class TestBackendSourceLocations(unittest.TestCase):
                 generated = f.read()
             expected_path = os.path.abspath(src_path).replace("\\", "/")
             self.assertIn(f'#line 2 "{expected_path}"', generated)
+
+
+class TestCliDiagnostics(unittest.TestCase):
+    def run_json_check(self, source_path):
+        return subprocess.run(
+            [
+                sys.executable, TERSEC, "check", source_path,
+                "--diagnostics", "json",
+            ],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_json_check_reports_source_location_for_type_error(self):
+        with tempfile.TemporaryDirectory(prefix="terse_json_diag_") as tmp:
+            src_path = os.path.join(tmp, "bad.te")
+            with open(src_path, "w", encoding="utf-8") as f:
+                f.write("go {\n  pr(missing_name)\n}\n")
+
+            result = self.run_json_check(src_path)
+            payload = json.loads(result.stdout)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(payload["version"], 1)
+        self.assertEqual(len(payload["diagnostics"]), 1)
+        diagnostic = payload["diagnostics"][0]
+        self.assertEqual(diagnostic["file"], os.path.abspath(src_path))
+        self.assertEqual(diagnostic["line"], 2)
+        self.assertIsInstance(diagnostic["column"], int)
+        self.assertEqual(diagnostic["severity"], "error")
+        self.assertIn("missing_name", diagnostic["message"])
+
+    def test_json_check_reports_syntax_error_and_success_shape(self):
+        with tempfile.TemporaryDirectory(prefix="terse_json_diag_") as tmp:
+            src_path = os.path.join(tmp, "syntax.te")
+            with open(src_path, "w", encoding="utf-8") as f:
+                f.write("go { val n = }\n")
+            failed = self.run_json_check(src_path)
+            with open(src_path, "w", encoding="utf-8") as f:
+                f.write('go { pr("ok") }\n')
+            passed = self.run_json_check(src_path)
+
+        failure_payload = json.loads(failed.stdout)
+        success_payload = json.loads(passed.stdout)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failure_payload["diagnostics"][0]["severity"], "error")
+        self.assertIn("syntax error", failure_payload["diagnostics"][0]["message"])
+        self.assertEqual(passed.returncode, 0)
+        self.assertEqual(success_payload, {"version": 1, "diagnostics": []})
+
+    def test_json_check_reports_missing_source(self):
+        with tempfile.TemporaryDirectory(prefix="terse_json_diag_") as tmp:
+            missing_path = os.path.join(tmp, "missing.te")
+            result = self.run_json_check(missing_path)
+
+        payload = json.loads(result.stdout)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(payload["diagnostics"][0]["file"], os.path.abspath(missing_path))
+        self.assertIn("I/O error:", payload["diagnostics"][0]["message"])
 
 
 class TestJsonDiagnostics(unittest.TestCase):

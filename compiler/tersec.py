@@ -3,7 +3,7 @@
 Terse Compiler (tersec) 0.1beta
 Native binary via C. Strings, lists, modules, pr.
 """
-import sys, os, re, shutil, subprocess, argparse, copy
+import sys, os, re, shutil, subprocess, argparse, copy, json
 
 TERSE_VERSION = "0.3"
 from typing import List, Optional, Dict, Any, Tuple
@@ -1021,6 +1021,33 @@ def _tls_hint():
     return "Linux: sudo apt install libssl-dev   OR   sudo dnf install openssl-devel"
 
 
+def _check_diagnostic(source_path, message, severity="error"):
+    """Convert a compiler check message into the stable CLI diagnostic shape."""
+    diagnostic = {
+        "file": os.path.abspath(source_path),
+        "line": None,
+        "column": None,
+        "severity": severity,
+        "message": message,
+    }
+    prefix = f"{source_path}:"
+    if message.startswith(prefix):
+        location = re.match(r"^(\d+)(?::(\d+))?:\s*(.*)$", message[len(prefix):])
+        if location:
+            line, column, detail = location.groups()
+            diagnostic["line"] = int(line)
+            diagnostic["column"] = int(column) if column else None
+            diagnostic["message"] = detail
+        else:
+            diagnostic["message"] = message[len(prefix):].lstrip()
+    return diagnostic
+
+
+def _write_check_json(diagnostics):
+    json.dump({"version": 1, "diagnostics": diagnostics}, sys.stdout)
+    sys.stdout.write("\n")
+
+
 def _format_c_backend_failure(source_path, phase, output):
     """Format gcc/clang failures and prefer Terse source locations when available."""
     details = (output or "").strip().splitlines()
@@ -1289,6 +1316,8 @@ def main():
                     help="extra debug (tokens, funcs, C snippet)")
     ap.add_argument("--target", choices=["native", "windows"], default="native",
                     help="build target (native or Windows MinGW cross-compile)")
+    ap.add_argument("--diagnostics", choices=["text", "json"], default="text",
+                    help="diagnostic format for check (default: text)")
     ap.add_argument("command", nargs="?", choices=["build", "run", "check", "lib"])
     ap.add_argument("source", nargs="?")
     ap.add_argument("-o", "--output", default=None)
@@ -1296,6 +1325,8 @@ def main():
     ap.add_argument("-f", "--force", action="store_true")
     ap.add_argument("--no-libs", action="store_true")
     args = ap.parse_args()
+    if args.diagnostics != "text" and args.command != "check":
+        ap.error("--diagnostics is supported only with the check command")
     if args.target == "windows":
         os.environ["TERSE_TARGET"] = "windows"
     else:
@@ -1311,6 +1342,15 @@ def main():
         with open(args.source, encoding="utf-8") as f:
             src = f.read()
     except OSError as e:
+        if args.command == "check" and args.diagnostics == "json":
+            _write_check_json([{
+                "file": os.path.abspath(args.source),
+                "line": None,
+                "column": None,
+                "severity": "error",
+                "message": f"I/O error: {e}",
+            }])
+            sys.exit(1)
         print(f"{os.path.abspath(args.source)}: I/O error: {e}", file=sys.stderr)
         sys.exit(1)
     if args.command == "check":
@@ -1319,11 +1359,20 @@ def main():
             if prog.toplevel is None and _is_test_source(args.source):
                 prog.toplevel = _auto_test_toplevel(prog)
             errs = TypeChecker(args.source).check_program(prog)
+            diagnostics = [_check_diagnostic(args.source, error) for error in errs]
+            if args.diagnostics == "json":
+                _write_check_json(diagnostics)
+                sys.exit(1 if diagnostics else 0)
             if errs:
                 for e in errs: print(e)
                 sys.exit(1)
             print("OK"); sys.exit(0)
         except Exception as e:
+            if args.diagnostics == "json":
+                _write_check_json([
+                    _check_diagnostic(args.source, format_exception(args.source, e))
+                ])
+                sys.exit(1)
             print(format_exception(args.source, e), file=sys.stderr)
             sys.exit(1)
     if args.command == "lib":

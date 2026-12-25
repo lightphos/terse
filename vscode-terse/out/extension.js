@@ -6,74 +6,163 @@ const vscode = require("vscode");
 const child_process_1 = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
 const outputChannel = vscode.window.createOutputChannel('Terse');
-function getWorkspaceFolder(document) {
-    return vscode.workspace.getWorkspaceFolder(document.uri);
+const diagnosticCollection = vscode.languages.createDiagnosticCollection('terse');
+const diagnosticTimers = new Map();
+function compilerCommand(cwd) {
+    const config = vscode.workspace.getConfiguration('terse');
+    const compilerPath = config.get('compilerPath', 'tersec');
+    const compilerArgs = config.get('compilerArgs', []);
+    if (compilerPath === 'tersec') {
+        const workspaceCompiler = path.join(cwd, 'compiler', 'tersec.py');
+        if (fs.existsSync(workspaceCompiler)) {
+            return {
+                command: process.platform === 'win32' ? 'python' : 'python3',
+                args: [...compilerArgs, workspaceCompiler],
+            };
+        }
+    }
+    if (process.platform === 'win32' && compilerPath === 'tersec') {
+        const terseHome = process.env.TERSE_HOME || path.join(os.homedir(), '.terse');
+        return {
+            command: 'powershell.exe',
+            args: [
+                '-NoProfile',
+                '-ExecutionPolicy',
+                'Bypass',
+                '-File',
+                path.join(terseHome, 'bin', 'tersec.ps1'),
+                ...compilerArgs,
+            ],
+        };
+    }
+    return {
+        command: compilerPath,
+        args: compilerArgs,
+    };
 }
-function ensureDirectory(filePath) {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+function isTerseDocument(document) {
+    return document.uri.scheme === 'file' && path.extname(document.fileName) === '.te';
+}
+function runProcess(command, args, cwd) {
+    return new Promise((resolve, reject) => {
+        const child = (0, child_process_1.spawn)(command, args, { cwd });
+        let stdout = '';
+        let stderr = '';
+        child.stdout?.on('data', (data) => { stdout += data.toString(); });
+        child.stderr?.on('data', (data) => { stderr += data.toString(); });
+        child.on('error', reject);
+        child.on('close', (code) => resolve({ stdout, stderr, code: code ?? -1 }));
+    });
+}
+function formatProcessFailure(result) {
+    return result.stderr.trim() || result.stdout.trim() || `Process exited with code ${result.code}`;
+}
+function diagnosticFromJson(item, documentPath) {
+    if (typeof item.file !== 'string'
+        || path.resolve(item.file) !== path.resolve(documentPath)
+        || typeof item.message !== 'string') {
+        return undefined;
+    }
+    const line = Number.isInteger(item.line) && item.line !== null && item.line > 0
+        ? item.line - 1
+        : 0;
+    const column = Number.isInteger(item.column) && item.column !== null && item.column > 0
+        ? item.column - 1
+        : 0;
+    const range = item.line === null
+        ? new vscode.Range(0, 0, 0, 0)
+        : new vscode.Range(line, column, line, column + 1);
+    const severity = {
+        error: vscode.DiagnosticSeverity.Error,
+        warning: vscode.DiagnosticSeverity.Warning,
+        information: vscode.DiagnosticSeverity.Information,
+        hint: vscode.DiagnosticSeverity.Hint,
+    }[item.severity];
+    if (severity === undefined) {
+        throw new Error(`Unknown diagnostic severity '${item.severity}'`);
+    }
+    const diagnostic = new vscode.Diagnostic(range, item.message, severity);
+    diagnostic.source = 'tersec';
+    return diagnostic;
+}
+function parseCheckOutput(stdout, stderr, documentPath) {
+    let response;
+    try {
+        response = JSON.parse(stdout);
+    }
+    catch {
+        const detail = stderr.trim() || stdout.trim();
+        throw new Error(detail
+            ? `Compiler returned invalid JSON: ${detail}`
+            : 'Compiler returned invalid JSON');
+    }
+    if (response.version !== 1 || !Array.isArray(response.diagnostics)) {
+        throw new Error('Compiler returned an unsupported diagnostic response');
+    }
+    return response.diagnostics
+        .map((item) => diagnosticFromJson(item, documentPath))
+        .filter((item) => item !== undefined);
+}
+async function buildTerse(sourcePath, outPath, cwd) {
+    const compiler = compilerCommand(cwd);
+    const result = await runProcess(compiler.command, [...compiler.args, 'build', sourcePath, '-o', outPath], cwd);
+    if (result.stdout)
+        outputChannel.append(result.stdout);
+    if (result.stderr)
+        outputChannel.append(result.stderr);
+    if (result.code !== 0) {
+        throw new Error(formatProcessFailure(result));
     }
 }
-function buildTerse(sourcePath, outPath, cwd) {
-    return new Promise((resolve, reject) => {
-        const python = process.platform === 'win32' ? 'python' : 'python3';
-        const args = ['compiler/tersec.py', 'build', sourcePath, '-o', outPath];
-        const child = (0, child_process_1.spawn)(python, args, { cwd });
-        let stdout = '';
-        let stderr = '';
-        child.stdout?.on('data', (data) => {
-            const text = data.toString();
-            stdout += text;
-            outputChannel.append(text);
-        });
-        child.stderr?.on('data', (data) => {
-            const text = data.toString();
-            stderr += text;
-            outputChannel.append(text);
-        });
-        child.on('error', (error) => {
-            reject(new Error(stderr || stdout || error.message));
-        });
-        child.on('close', (code) => {
-            if (code === 0) {
-                resolve(stdout.trim());
-            }
-            else {
-                reject(new Error(stderr || stdout || `Process exited with code ${code}`));
-            }
-        });
-    });
+async function runOutput(exePath, cwd) {
+    const result = await runProcess(exePath, [], cwd);
+    if (result.stdout)
+        outputChannel.append(result.stdout);
+    if (result.stderr)
+        outputChannel.append(result.stderr);
+    if (result.code !== 0) {
+        throw new Error(formatProcessFailure(result));
+    }
 }
-function runOutput(exePath, cwd) {
-    vscode.window.showInformationMessage(`Running ${path.basename(exePath)} in ${cwd}`);
-    return new Promise((resolve, reject) => {
-        const child = (0, child_process_1.spawn)(exePath, [], { cwd });
-        let stdout = '';
-        let stderr = '';
-        child.stdout?.on('data', (data) => {
-            const text = data.toString();
-            stdout += text;
-            outputChannel.append(text);
-        });
-        child.stderr?.on('data', (data) => {
-            const text = data.toString();
-            stderr += text;
-            outputChannel.append(text);
-        });
-        child.on('error', (error) => {
-            reject(new Error(stderr || stdout || error.message));
-        });
-        child.on('close', (code) => {
-            if (code === 0) {
-                resolve(stdout);
-            }
-            else {
-                reject(new Error(stderr || stdout || `Process exited with code ${code}`));
-            }
-        });
-    });
+function queueDiagnostics(document) {
+    if (!isTerseDocument(document))
+        return;
+    const key = document.uri.toString();
+    const existing = diagnosticTimers.get(key);
+    if (existing)
+        clearTimeout(existing);
+    diagnosticTimers.set(key, setTimeout(() => {
+        diagnosticTimers.delete(key);
+        void refreshDiagnostics(document);
+    }, 250));
+}
+async function refreshDiagnostics(document) {
+    if (!isTerseDocument(document))
+        return;
+    const config = vscode.workspace.getConfiguration('terse');
+    if (!config.get('checkOnSave', true)) {
+        diagnosticCollection.delete(document.uri);
+        return;
+    }
+    const workspace = vscode.workspace.getWorkspaceFolder(document.uri);
+    const cwd = workspace?.uri.fsPath ?? path.dirname(document.uri.fsPath);
+    const compiler = compilerCommand(cwd);
+    try {
+        const result = await runProcess(compiler.command, [...compiler.args, 'check', document.uri.fsPath, '--diagnostics', 'json'], cwd);
+        const diagnostics = parseCheckOutput(result.stdout, result.stderr, document.uri.fsPath);
+        if (result.code !== 0 && diagnostics.length === 0) {
+            throw new Error(formatProcessFailure(result));
+        }
+        diagnosticCollection.set(document.uri, diagnostics);
+    }
+    catch (error) {
+        diagnosticCollection.delete(document.uri);
+        const message = error instanceof Error ? error.message : String(error);
+        outputChannel.appendLine(`Diagnostics failed for ${document.fileName}: ${message}`);
+        vscode.window.showWarningMessage(`Terse diagnostics failed: ${message}`);
+    }
 }
 async function compileCommand() {
     const editor = vscode.window.activeTextEditor;
@@ -82,12 +171,12 @@ async function compileCommand() {
         return;
     }
     const document = editor.document;
-    if (document.languageId !== 'terse' && path.extname(document.fileName) !== '.te') {
+    if (!isTerseDocument(document)) {
         vscode.window.showErrorMessage('Active file is not a Terse source file');
         return;
     }
     await document.save();
-    const workspace = getWorkspaceFolder(document);
+    const workspace = vscode.workspace.getWorkspaceFolder(document.uri);
     if (!workspace) {
         vscode.window.showErrorMessage('Open the Terse workspace folder first');
         return;
@@ -96,7 +185,7 @@ async function compileCommand() {
     const outputName = path.basename(document.fileName, '.te');
     const outPath = path.join('out', outputName + (process.platform === 'win32' ? '.exe' : ''));
     const outFsPath = path.join(workspace.uri.fsPath, outPath);
-    ensureDirectory(outFsPath);
+    fs.mkdirSync(path.dirname(outFsPath), { recursive: true });
     try {
         outputChannel.clear();
         outputChannel.show(true);
@@ -105,8 +194,8 @@ async function compileCommand() {
         outputChannel.appendLine(`Compiled to ${outPath}`);
         vscode.window.showInformationMessage(`Compiled to ${outPath}`);
     }
-    catch (err) {
-        vscode.window.showErrorMessage(`Terse compile failed: ${err instanceof Error ? err.message : String(err)}`);
+    catch (error) {
+        vscode.window.showErrorMessage(`Terse compile failed: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 async function runCommand() {
@@ -116,12 +205,12 @@ async function runCommand() {
         return;
     }
     const document = editor.document;
-    if (document.languageId !== 'terse' && path.extname(document.fileName) !== '.te') {
+    if (!isTerseDocument(document)) {
         vscode.window.showErrorMessage('Active file is not a Terse source file');
         return;
     }
     await document.save();
-    const workspace = getWorkspaceFolder(document);
+    const workspace = vscode.workspace.getWorkspaceFolder(document.uri);
     if (!workspace) {
         vscode.window.showErrorMessage('Open the Terse workspace folder first');
         return;
@@ -130,18 +219,16 @@ async function runCommand() {
     const outputName = path.basename(document.fileName, '.te');
     const outPath = path.join('out', outputName + (process.platform === 'win32' ? '.exe' : ''));
     const outFsPath = path.join(workspace.uri.fsPath, outPath);
-    ensureDirectory(outFsPath);
+    fs.mkdirSync(path.dirname(outFsPath), { recursive: true });
     try {
         outputChannel.clear();
         outputChannel.show(true);
-        // outputChannel.appendLine(`Compiling ${path.basename(document.fileName)} -> ${outPath}`);
         await buildTerse(sourcePath, outFsPath, workspace.uri.fsPath);
-        // outputChannel.appendLine(`Running ${outPath}`);
         await runOutput(outFsPath, workspace.uri.fsPath);
         vscode.window.showInformationMessage(`Ran ${outPath}`);
     }
-    catch (err) {
-        vscode.window.showErrorMessage(`Terse run failed: ${err instanceof Error ? err.message : String(err)}`);
+    catch (error) {
+        vscode.window.showErrorMessage(`Terse run failed: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 async function testCommand() {
@@ -151,45 +238,54 @@ async function testCommand() {
         return;
     }
     const cwd = workspace.uri.fsPath;
+    const tstDir = path.join(cwd, 'tst');
+    if (!fs.existsSync(tstDir)) {
+        vscode.window.showErrorMessage('The workspace does not contain a tst/ directory');
+        return;
+    }
     outputChannel.clear();
     outputChannel.show(true);
     outputChannel.appendLine('Running all tests in tst/...');
-    const tstDir = path.join(cwd, 'tst');
     const files = fs.readdirSync(tstDir)
-        .filter(f => f.startsWith('t_') && f.endsWith('.te'))
+        .filter((file) => file.startsWith('t_') && file.endsWith('.te'))
         .sort();
+    let failures = 0;
     for (const file of files) {
         const base = path.basename(file, '.te');
         const executableName = base + (process.platform === 'win32' ? '.exe' : '');
         const outPath = path.join(cwd, 'out', executableName);
-        const python = process.platform === 'win32' ? 'python' : 'python3';
-        // outputChannel.appendLine(`=== ${base} ===`);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
         try {
-            await new Promise((resolve, reject) => {
-                const child = (0, child_process_1.spawn)(python, ['compiler/tersec.py', 'build', `tst/${file}`, '-o', outPath], { cwd });
-                child.stdout?.on('data', (data) => { outputChannel.append(data.toString()); });
-                child.stderr?.on('data', (data) => { outputChannel.append(data.toString()); });
-                child.on('error', (err) => reject(err));
-                child.on('close', (code) => code === 0 ? resolve() : reject(new Error(`exit code ${code}`)));
-            });
-            await new Promise((resolve, reject) => {
-                const child = (0, child_process_1.spawn)(outPath, [], { cwd });
-                child.stdout?.on('data', (data) => { outputChannel.append(data.toString()); });
-                child.stderr?.on('data', (data) => { outputChannel.append(data.toString()); });
-                child.on('error', (err) => reject(err));
-                child.on('close', (code) => code === 0 ? resolve() : reject(new Error(`exit code ${code}`)));
-            });
+            await buildTerse(path.join('tst', file), outPath, cwd);
+            await runOutput(outPath, cwd);
         }
-        catch (err) {
-            outputChannel.appendLine(`FAIL ${base}: ${err instanceof Error ? err.message : String(err)}`);
+        catch (error) {
+            failures += 1;
+            outputChannel.appendLine(`FAIL ${base}: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
-    outputChannel.appendLine('Done.');
+    const summary = `${files.length - failures} passed, ${failures} failed`;
+    outputChannel.appendLine(summary);
+    if (failures) {
+        vscode.window.showErrorMessage(`Terse tests: ${summary}`);
+    }
+    else {
+        vscode.window.showInformationMessage(`Terse tests: ${summary}`);
+    }
 }
 function activate(context) {
-    context.subscriptions.push(vscode.commands.registerCommand('terse.compile', compileCommand));
-    context.subscriptions.push(vscode.commands.registerCommand('terse.run', runCommand));
-    context.subscriptions.push(vscode.commands.registerCommand('terse.test', testCommand));
+    context.subscriptions.push(vscode.commands.registerCommand('terse.compile', compileCommand), vscode.commands.registerCommand('terse.run', runCommand), vscode.commands.registerCommand('terse.test', testCommand), diagnosticCollection, vscode.workspace.onDidOpenTextDocument(queueDiagnostics), vscode.workspace.onDidSaveTextDocument(queueDiagnostics), vscode.workspace.onDidCloseTextDocument((document) => {
+        const key = document.uri.toString();
+        const timer = diagnosticTimers.get(key);
+        if (timer)
+            clearTimeout(timer);
+        diagnosticTimers.delete(key);
+        diagnosticCollection.delete(document.uri);
+    }));
+    vscode.workspace.textDocuments.forEach(queueDiagnostics);
 }
-function deactivate() { }
+function deactivate() {
+    diagnosticTimers.forEach(clearTimeout);
+    diagnosticTimers.clear();
+}
 //# sourceMappingURL=extension.js.map
