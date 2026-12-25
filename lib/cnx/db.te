@@ -1,8 +1,4 @@
-// SQLite-backed connection and prepared-statement API.
-// Build with: tersec build app.te --feature sqlite
-// Operation statuses use DB_OK/DB_ERROR; step() returns DB_ROW, DB_DONE, or DB_ERROR.
-// Row text values borrow SQLite storage until the statement advances or closes;
-// check is_null(index) before interpreting SQL NULL as text.
+// Shared database configuration, statuses, and backend contracts.
 
 pub fix DB_OK = 0
 pub fix DB_ERROR = -1
@@ -15,77 +11,30 @@ pub fix DB_TEXT = 3
 pub fix DB_BLOB = 4
 pub fix DB_NULL = 5
 
-pub Conn {
-  handle: long
+pub DbConfig {
+  driver: str,
+  dsn: str
 }
 
-pub Stmt {
-  handle: long,
-  connection: long
+tr DbConnection {
+  fn isOpen() -> bool
+  fn driver() -> str
+  fn error() -> str
+  fn close() -> long
+  fn changes() -> long
+  fn lastInsertRowid() -> long
 }
 
-pub Row {
-  handle: long
+tr DbStatement {
+  fn isOpen() -> bool
+  fn error() -> str
+  fn step() -> long
+  fn reset() -> long
+  fn clearBindings() -> long
+  fn finalize() -> long
+  fn columnCount() -> long
 }
 
-pub fn open(path: str) -> Conn {
-  ret Conn { handle: db.sqlite_open(path) }
+tr DbRow {
+  fn columnCount() -> long
 }
-
-pub fn Conn.is_open() -> bool = self.handle != 0
-pub fn Conn.error() -> str = db.sqlite_error(self.handle)
-pub fn Conn.close() -> long = db.sqlite_close(self.handle)
-pub fn Conn.changes() -> long = db.sqlite_changes(self.handle)
-pub fn Conn.last_insert_rowid() -> long = db.sqlite_last_insert_rowid(self.handle)
-
-pub fn Conn.prepare(sql: str) -> Stmt {
-  ret Stmt {
-    handle: db.sqlite_prepare(self.handle, sql),
-    connection: self.handle
-  }
-}
-
-pub fn Conn.exec(sql: str) -> long {
-  val statement = self.prepare(sql)
-  if statement.handle == 0 { ret DB_ERROR }
-  var status = statement.step()
-  lp status == DB_ROW {
-    status = statement.step()
-  }
-  statement.finalize()
-  ret status
-}
-
-pub fn Stmt.is_open() -> bool = self.handle != 0
-pub fn Stmt.error() -> str = db.sqlite_error(self.connection)
-pub fn Stmt.step() -> long = db.sqlite_step(self.handle)
-pub fn Stmt.reset() -> long = db.sqlite_reset(self.handle)
-pub fn Stmt.clear_bindings() -> long = db.sqlite_clear_bindings(self.handle)
-pub fn Stmt.finalize() -> long = db.sqlite_finalize(self.handle)
-
-pub fn Stmt.bind_text(index: long, value: str) -> long =
-  db.sqlite_bind_text(self.handle, index, value)
-pub fn Stmt.bind_int(index: long, value: long) -> long =
-  db.sqlite_bind_int(self.handle, index, value)
-pub fn Stmt.bind_double(index: long, value: dbl) -> long =
-  db.sqlite_bind_double(self.handle, index, value)
-pub fn Stmt.bind_null(index: long) -> long =
-  db.sqlite_bind_null(self.handle, index)
-
-pub fn Stmt.column_count() -> long = db.sqlite_column_count(self.handle)
-pub fn Stmt.row() -> Row = Row { handle: self.handle }
-
-pub fn Row.column_count() -> long =
-  db.sqlite_column_count(self.handle)
-pub fn Row.column_name(index: long) -> str =
-  db.sqlite_column_name(self.handle, index)
-pub fn Row.column_type(index: long) -> long =
-  db.sqlite_column_type(self.handle, index)
-pub fn Row.is_null(index: long) -> bool =
-  db.sqlite_column_is_null(self.handle, index)
-pub fn Row.text(index: long) -> str =
-  db.sqlite_column_text(self.handle, index)
-pub fn Row.int(index: long) -> long =
-  db.sqlite_column_int(self.handle, index)
-pub fn Row.double(index: long) -> dbl =
-  db.sqlite_column_double(self.handle, index)

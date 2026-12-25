@@ -95,23 +95,61 @@ import it with `use acme.math` and call its public API through the last path
 segment, for example `math.answer()`. Set `TERSE_LIB` to use a different
 module directory. Project-local modules take precedence.
 
-### SQLite
+### Database connections
 
-The optional `cnx.db` module provides SQLite connections, prepared statements,
-and dynamic row access. It requires SQLite development files and an explicit
-compiler feature:
+The `cnx.db` module defines shared configuration, status codes, and backend
+traits. The `cnx.dbSqlite` module implements the connection, statement, and row
+API for SQLite. It requires SQLite development files and an explicit compiler
+feature:
 
 ```bash
 python3 compiler/tersec.py run src/db.te --feature sqlite
+# or
+make run.db
 ```
 
-Use `use cnx.db.*` for the public API. Bind values before calling `step()`;
+Import both modules to use the contracts and SQLite implementation:
+
+```terse
+use cnx.db.*
+use cnx.dbSqlite.*
+
+val config = DbConfig { driver: "sqlite", dsn: ":memory:" }
+val conn = connect(config)
+```
+
+The SQLite connector rejects non-SQLite driver names. `dsn` is a SQLite path;
+`open(path)` remains as a shorthand. The module does not parse `.properties`
+files itself, so load settings in your application and pass them in a
+`DbConfig`.
+
+`DbConnection`, `DbStatement`, and `DbRow` define the shared no-argument
+operations. Parameterized methods such as binding values and reading a
+particular column remain on concrete backend records because trait-value
+adapters currently support only no-argument methods. Bind values before calling
+`step()`;
 inspect each result row when the status is `DB_ROW`, until it reaches
 `DB_DONE`; operation errors return `DB_ERROR` and can be inspected with
 `Conn.error()` or `Stmt.error()`. Call `finalize()` when finished with a
 statement. `Row.text()` is valid until the statement advances or closes; use
-`Row.is_null()` to distinguish SQL NULL from an empty string. For example, see
+`Row.isNull()` to distinguish SQL NULL from an empty string. For example, see
 [src/db.te](./src/db.te).
+
+### PostgreSQL
+
+The `cnx.dbPgsql` module implements the same connection, statement, and row
+operations using libpq. Install its development package (Nobara/Fedora:
+`sudo dnf install libpq-devel`; Debian/Ubuntu: `sudo apt install libpq-dev`)
+and compile with the `pgsql` feature:
+
+```bash
+python3 compiler/tersec.py run app.te --feature pgsql
+```
+
+Import `cnx.db.*` and `cnx.dbPgsql.*`, then call `connect` with a
+`DbConfig { driver: "postgres", dsn: "..." }`. PostgreSQL prepared statements
+use `$1`, `$2`, ... placeholders (not SQLite's `?`). PostgreSQL does not
+provide a universal row ID; use SQL `RETURNING` to retrieve inserted keys.
 
 ## Test Suite
 

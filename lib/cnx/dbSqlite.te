@@ -1,0 +1,110 @@
+// SQLite implementation of the cnx.db contracts.
+// Build with: tersec build app.te --feature sqlite
+// Row text values borrow SQLite storage until the statement advances or closes;
+// check isNull(index) before interpreting SQL NULL as text.
+
+use cnx.db.*
+
+pub SqliteConn {
+  handle: long,
+  driver: str,
+  error: str
+}
+
+pub SqliteStmt {
+  handle: long,
+  connection: long
+}
+
+pub SqliteRow {
+  handle: long
+}
+
+pub fn connect(config: DbConfig) -> SqliteConn {
+  if config.driver != "sqlite" {
+    ret SqliteConn {
+      handle: 0,
+      driver: config.driver,
+      error: fmt(
+        "unsupported database driver '", config.driver,
+        "' (this backend is sqlite)"
+      )
+    }
+  }
+  ret SqliteConn {
+    handle: db.sqlite_open(config.dsn),
+    driver: config.driver,
+    error: ""
+  }
+}
+
+pub fn open(path: str) -> SqliteConn =
+  connect(DbConfig { driver: "sqlite", dsn: path })
+
+pub fn SqliteConn.isOpen() -> bool = self.handle != 0
+pub fn SqliteConn.driver() -> str = self.driver
+pub fn SqliteConn.error() -> str {
+  if self.handle == 0 && self.error != "" {
+    ret self.error
+  }
+  ret db.sqlite_error(self.handle)
+}
+pub fn SqliteConn.close() -> long = db.sqlite_close(self.handle)
+pub fn SqliteConn.changes() -> long = db.sqlite_changes(self.handle)
+pub fn SqliteConn.lastInsertRowid() -> long =
+  db.sqlite_last_insert_rowid(self.handle)
+
+pub fn SqliteConn.prepare(sql: str) -> SqliteStmt {
+  ret SqliteStmt {
+    handle: db.sqlite_prepare(self.handle, sql),
+    connection: self.handle
+  }
+}
+
+pub fn SqliteConn.exec(sql: str) -> long {
+  val statement = self.prepare(sql)
+  if statement.handle == 0 { ret DB_ERROR }
+  var status = statement.step()
+  lp status == DB_ROW {
+    status = statement.step()
+  }
+  statement.finalize()
+  ret status
+}
+
+pub fn SqliteStmt.isOpen() -> bool = self.handle != 0
+pub fn SqliteStmt.error() -> str = db.sqlite_error(self.connection)
+pub fn SqliteStmt.step() -> long = db.sqlite_step(self.handle)
+pub fn SqliteStmt.reset() -> long = db.sqlite_reset(self.handle)
+pub fn SqliteStmt.clearBindings() -> long =
+  db.sqlite_clear_bindings(self.handle)
+pub fn SqliteStmt.finalize() -> long = db.sqlite_finalize(self.handle)
+
+pub fn SqliteStmt.bindText(index: long, value: str) -> long =
+  db.sqlite_bind_text(self.handle, index, value)
+pub fn SqliteStmt.bindInt(index: long, value: long) -> long =
+  db.sqlite_bind_int(self.handle, index, value)
+pub fn SqliteStmt.bindDouble(index: long, value: dbl) -> long =
+  db.sqlite_bind_double(self.handle, index, value)
+pub fn SqliteStmt.bindNull(index: long) -> long =
+  db.sqlite_bind_null(self.handle, index)
+
+pub fn SqliteStmt.columnCount() -> long =
+  db.sqlite_column_count(self.handle)
+pub fn SqliteStmt.row() -> SqliteRow =
+  SqliteRow { handle: self.handle }
+
+pub fn SqliteRow.columnCount() -> long =
+  db.sqlite_column_count(self.handle)
+pub fn SqliteRow.columnName(index: long) -> str =
+  db.sqlite_column_name(self.handle, index)
+pub fn SqliteRow.columnType(index: long) -> long =
+  db.sqlite_column_type(self.handle, index)
+pub fn SqliteRow.isNull(index: long) -> bool =
+  db.sqlite_column_is_null(self.handle, index)
+pub fn SqliteRow.text(index: long) -> str =
+  db.sqlite_column_text(self.handle, index)
+pub fn SqliteRow.asInt(index: long) -> long =
+  db.sqlite_column_int(self.handle, index)
+pub fn SqliteRow.asDouble(index: long) -> dbl =
+  db.sqlite_column_double(self.handle, index)

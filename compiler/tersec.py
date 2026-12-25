@@ -1025,10 +1025,12 @@ def _tls_hint():
 
 def _feature_compile_flags(features):
     flags = []
-    if "sqlite" in features:
+    for feature, package in (("sqlite", "sqlite3"), ("pgsql", "libpq")):
+        if feature not in features:
+            continue
         try:
             result = subprocess.run(
-                ["pkg-config", "--cflags", "sqlite3"],
+                ["pkg-config", "--cflags", package],
                 capture_output=True, text=True, timeout=5,
             )
             if result.returncode == 0:
@@ -1040,18 +1042,23 @@ def _feature_compile_flags(features):
 
 def _feature_link_flags(features):
     flags = []
-    if "sqlite" in features:
+    for feature, package, library in (
+        ("sqlite", "sqlite3", "-lsqlite3"),
+        ("pgsql", "libpq", "-lpq"),
+    ):
+        if feature not in features:
+            continue
         try:
             result = subprocess.run(
-                ["pkg-config", "--libs", "sqlite3"],
+                ["pkg-config", "--libs", package],
                 capture_output=True, text=True, timeout=5,
             )
             if result.returncode == 0 and result.stdout.strip():
                 flags.extend(result.stdout.split())
             else:
-                flags.append("-lsqlite3")
+                flags.append(library)
         except (OSError, subprocess.TimeoutExpired):
-            flags.append("-lsqlite3")
+            flags.append(library)
     return flags
 
 
@@ -1377,8 +1384,8 @@ def main():
     ap.add_argument("--keep-c", action="store_true")
     ap.add_argument("-f", "--force", action="store_true")
     ap.add_argument("--no-libs", action="store_true")
-    ap.add_argument("--feature", action="append", default=[], choices=["sqlite"],
-                    help="enable an optional compiler runtime feature (repeatable; e.g. sqlite)")
+    ap.add_argument("--feature", action="append", default=[], choices=["sqlite", "pgsql"],
+                    help="enable an optional compiler runtime feature (repeatable; e.g. sqlite, pgsql)")
     args = ap.parse_args()
     if args.diagnostics != "text" and args.command != "check":
         ap.error("--diagnostics is supported only with the check command")

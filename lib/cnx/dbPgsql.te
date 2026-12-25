@@ -1,0 +1,110 @@
+// PostgreSQL implementation of the cnx.db API.
+// Build with: tersec build app.te --feature pgsql
+// Use PostgreSQL $1, $2, ... placeholders in prepared SQL.
+// Row text values borrow result storage until the statement advances or closes.
+
+use cnx.db.*
+
+pub PgsqlConn {
+  handle: long,
+  driver: str,
+  error: str
+}
+
+pub PgsqlStmt {
+  handle: long,
+  connection: long
+}
+
+pub PgsqlRow {
+  handle: long
+}
+
+pub fn connect(config: DbConfig) -> PgsqlConn {
+  if config.driver != "postgres" {
+    ret PgsqlConn {
+      handle: 0,
+      driver: config.driver,
+      error: fmt(
+        "unsupported database driver '", config.driver,
+        "' (this backend is postgres)"
+      )
+    }
+  }
+  ret PgsqlConn {
+    handle: db.pgsql_open(config.dsn),
+    driver: config.driver,
+    error: ""
+  }
+}
+
+pub fn open(dsn: str) -> PgsqlConn =
+  connect(DbConfig { driver: "postgres", dsn: dsn })
+
+pub fn PgsqlConn.isOpen() -> bool = self.handle != 0
+pub fn PgsqlConn.driver() -> str = self.driver
+pub fn PgsqlConn.error() -> str {
+  if self.handle == 0 && self.error != "" {
+    ret self.error
+  }
+  ret db.pgsql_error(self.handle)
+}
+pub fn PgsqlConn.close() -> long = db.pgsql_close(self.handle)
+pub fn PgsqlConn.changes() -> long = db.pgsql_changes(self.handle)
+pub fn PgsqlConn.lastInsertRowid() -> long =
+  db.pgsql_last_insert_rowid(self.handle)
+
+pub fn PgsqlConn.prepare(sql: str) -> PgsqlStmt {
+  ret PgsqlStmt {
+    handle: db.pgsql_prepare(self.handle, sql),
+    connection: self.handle
+  }
+}
+
+pub fn PgsqlConn.exec(sql: str) -> long {
+  val statement = self.prepare(sql)
+  if statement.handle == 0 { ret DB_ERROR }
+  var status = statement.step()
+  lp status == DB_ROW {
+    status = statement.step()
+  }
+  statement.finalize()
+  ret status
+}
+
+pub fn PgsqlStmt.isOpen() -> bool = self.handle != 0
+pub fn PgsqlStmt.error() -> str = db.pgsql_error(self.connection)
+pub fn PgsqlStmt.step() -> long = db.pgsql_step(self.handle)
+pub fn PgsqlStmt.reset() -> long = db.pgsql_reset(self.handle)
+pub fn PgsqlStmt.clearBindings() -> long =
+  db.pgsql_clear_bindings(self.handle)
+pub fn PgsqlStmt.finalize() -> long = db.pgsql_finalize(self.handle)
+
+pub fn PgsqlStmt.bindText(index: long, value: str) -> long =
+  db.pgsql_bind_text(self.handle, index, value)
+pub fn PgsqlStmt.bindInt(index: long, value: long) -> long =
+  db.pgsql_bind_int(self.handle, index, value)
+pub fn PgsqlStmt.bindDouble(index: long, value: dbl) -> long =
+  db.pgsql_bind_double(self.handle, index, value)
+pub fn PgsqlStmt.bindNull(index: long) -> long =
+  db.pgsql_bind_null(self.handle, index)
+
+pub fn PgsqlStmt.columnCount() -> long =
+  db.pgsql_column_count(self.handle)
+pub fn PgsqlStmt.row() -> PgsqlRow =
+  PgsqlRow { handle: self.handle }
+
+pub fn PgsqlRow.columnCount() -> long =
+  db.pgsql_column_count(self.handle)
+pub fn PgsqlRow.columnName(index: long) -> str =
+  db.pgsql_column_name(self.handle, index)
+pub fn PgsqlRow.columnType(index: long) -> long =
+  db.pgsql_column_type(self.handle, index)
+pub fn PgsqlRow.isNull(index: long) -> bool =
+  db.pgsql_column_is_null(self.handle, index)
+pub fn PgsqlRow.text(index: long) -> str =
+  db.pgsql_column_text(self.handle, index)
+pub fn PgsqlRow.asInt(index: long) -> long =
+  db.pgsql_column_int(self.handle, index)
+pub fn PgsqlRow.asDouble(index: long) -> dbl =
+  db.pgsql_column_double(self.handle, index)

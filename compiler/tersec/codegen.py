@@ -77,6 +77,12 @@ def get_runtime(need_tls: bool = False, features=frozenset()) -> str:
         )
         with open(sqlite_path, encoding="utf-8") as f:
             rt += "\n" + f.read()
+    if "pgsql" in features:
+        pgsql_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "pgsql_runtime.c"
+        )
+        with open(pgsql_path, encoding="utf-8") as f:
+            rt += "\n" + f.read()
     return rt
 
 class CodeGen:
@@ -1309,6 +1315,41 @@ class CodeGen:
                     raise SyntaxError("prc.exec requires 'use std.prc'")
                 args = [self.gen_expr(a)[0] for a in e.args]
                 return f"terse_prc_exec({', '.join(args)})", "str"
+            if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
+                    and e.func.obj.name == 'db' and e.func.field.startswith('pgsql_'):
+                if "pgsql" not in self.features:
+                    raise SyntaxError(
+                        f"db.{e.func.field} requires compiler feature '--feature pgsql'"
+                    )
+                functions = {
+                    "pgsql_open": ("terse_pgsql_open", "long"),
+                    "pgsql_close": ("terse_pgsql_close", "long"),
+                    "pgsql_error": ("terse_pgsql_error", "str"),
+                    "pgsql_prepare": ("terse_pgsql_prepare", "long"),
+                    "pgsql_finalize": ("terse_pgsql_finalize", "long"),
+                    "pgsql_step": ("terse_pgsql_step", "long"),
+                    "pgsql_reset": ("terse_pgsql_reset", "long"),
+                    "pgsql_clear_bindings": ("terse_pgsql_clear_bindings", "long"),
+                    "pgsql_bind_text": ("terse_pgsql_bind_text", "long"),
+                    "pgsql_bind_int": ("terse_pgsql_bind_int", "long"),
+                    "pgsql_bind_double": ("terse_pgsql_bind_double", "long"),
+                    "pgsql_bind_null": ("terse_pgsql_bind_null", "long"),
+                    "pgsql_column_count": ("terse_pgsql_column_count", "long"),
+                    "pgsql_column_name": ("terse_pgsql_column_name", "str"),
+                    "pgsql_column_type": ("terse_pgsql_column_type", "long"),
+                    "pgsql_column_is_null": ("terse_pgsql_column_is_null", "bool"),
+                    "pgsql_column_text": ("terse_pgsql_column_text", "str"),
+                    "pgsql_column_int": ("terse_pgsql_column_int", "long"),
+                    "pgsql_column_double": ("terse_pgsql_column_double", "dbl"),
+                    "pgsql_changes": ("terse_pgsql_changes", "long"),
+                    "pgsql_last_insert_rowid": ("terse_pgsql_last_insert_rowid", "long"),
+                }
+                intrinsic = functions.get(e.func.field)
+                if intrinsic is None:
+                    raise SyntaxError(f"unknown database intrinsic '{e.func.field}'")
+                cname, ret_type = intrinsic
+                args = [self.gen_expr(a)[0] for a in e.args]
+                return f"{cname}({', '.join(args)})", ret_type
             if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
                     and e.func.obj.name == 'arena':
                 f = e.func.field

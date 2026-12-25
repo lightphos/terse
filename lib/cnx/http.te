@@ -1,4 +1,4 @@
-// Optional package: use http
+// Optional package: use cnx.http
 // Types + parse/format + srv/client on host sock.*
 
 use std.str

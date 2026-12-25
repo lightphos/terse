@@ -99,8 +99,9 @@ class TestWindowsDistribution(unittest.TestCase):
 class TestSQLiteModule(unittest.TestCase):
     def test_feature_is_required_for_sqlite_module(self):
         source = textwrap.dedent("""\
-            use cnx.db
-            go { val conn = db.open(":memory:") }
+            use cnx.db.*
+            use cnx.dbSqlite.*
+            go { val conn = open(":memory:") }
         """)
         _, code, log = compile_src(source)
         self.assertNotEqual(code, 0)
@@ -109,12 +110,13 @@ class TestSQLiteModule(unittest.TestCase):
     def test_prepared_statement_and_dynamic_row(self):
         source = textwrap.dedent("""\
             use cnx.db.*
+            use cnx.dbSqlite.*
             go {
               val conn = open(":memory:")
-              if !conn.is_open() { pr(conn.error()) }
+              if !conn.isOpen() { pr(conn.error()) }
               else {
                 val bad = conn.prepare("NOT SQL")
-                pr(bad.is_open())
+                pr(bad.isOpen())
                 pr(len(bad.error()) > 0)
                 pr(conn.exec("NOT SQL") == DB_ERROR)
                 pr(len(conn.error()) > 0)
@@ -122,23 +124,23 @@ class TestSQLiteModule(unittest.TestCase):
                 val insert = conn.prepare(
                   "INSERT INTO notes (id, body, score, extra) VALUES (?, ?, ?, ?)"
                 )
-                insert.bind_int(1, 7)
-                insert.bind_text(2, "prepared statement")
-                insert.bind_double(3, 3.5)
-                insert.bind_null(4)
+                insert.bindInt(1, 7)
+                insert.bindText(2, "prepared statement")
+                insert.bindDouble(3, 3.5)
+                insert.bindNull(4)
                 pr(insert.step() == DB_DONE)
                 insert.finalize()
 
                 val query = conn.prepare("SELECT id, body, score, extra FROM notes")
                 if query.step() == DB_ROW {
                   val row = query.row()
-                  pr(row.column_count())
-                  pr(row.column_name(1))
-                  pr(row.int(0))
+                  pr(row.columnCount())
+                  pr(row.columnName(1))
+                  pr(row.asInt(0))
                   pr(row.text(1))
-                  pr(row.column_type(2))
-                  pr(row.double(2) == 3.5)
-                  pr(row.is_null(3))
+                  pr(row.columnType(2))
+                  pr(row.asDouble(2) == 3.5)
+                  pr(row.isNull(3))
                 }
                 query.finalize()
                 conn.close()
@@ -147,7 +149,7 @@ class TestSQLiteModule(unittest.TestCase):
         """)
         binary, code, log = compile_src(source, extra_args=["--feature", "sqlite"])
         if code != 0 and (
-            ("sqlite3.h" in log and "file not found" in log)
+            ("sqlite3.h" in log and ("file not found" in log or "No such file or directory" in log))
             or "library not found for -lsqlite3" in log
             or "cannot find -lsqlite3" in log
         ):
@@ -160,6 +162,59 @@ class TestSQLiteModule(unittest.TestCase):
             output,
             "false\ntrue\ntrue\ntrue\ntrue\ntrue\n4\nbody\n7\nprepared statement\n2\ntrue\ntrue\n",
         )
+
+    def test_configured_connection_preserves_sqlite_and_rejects_unknown_driver(self):
+        source = textwrap.dedent("""\
+            use cnx.db.*
+            use cnx.dbSqlite.*
+
+            fn isOpen[T: DbConnection](conn: T) -> bool = conn.isOpen()
+
+            go {
+              val conn = connect(DbConfig { driver: "sqlite", dsn: ":memory:" })
+              pr(conn.driver())
+              pr(isOpen(conn))
+              conn.close()
+
+              val unavailable = connect(
+                DbConfig { driver: "postgres", dsn: "host=localhost dbname=test" }
+              )
+              pr(isOpen(unavailable))
+              pr(unavailable.error())
+            }
+        """)
+        binary, code, log = compile_src(source, extra_args=["--feature", "sqlite"])
+        if code != 0 and (
+            ("sqlite3.h" in log and ("file not found" in log or "No such file or directory" in log))
+            or "library not found for -lsqlite3" in log
+            or "cannot find -lsqlite3" in log
+        ):
+            self.skipTest("SQLite development library is not installed")
+        self.assertEqual(code, 0, log)
+
+        rc, output, error = run_bin(binary)
+        self.assertEqual(rc, 0, error)
+        self.assertEqual(
+            output,
+            "sqlite\ntrue\nfalse\nunsupported database driver 'postgres' "
+            "(this backend is sqlite)\n",
+        )
+
+
+class TestPostgreSQLModule(unittest.TestCase):
+    def test_feature_is_required_for_postgresql_module(self):
+        source = textwrap.dedent("""\
+            use cnx.db.*
+            use cnx.dbPgsql.*
+            go {
+              val conn = connect(
+                DbConfig { driver: "postgres", dsn: "host=localhost dbname=test" }
+              )
+            }
+        """)
+        _, code, log = compile_src(source)
+        self.assertNotEqual(code, 0)
+        self.assertIn("requires compiler feature '--feature pgsql'", log)
 
 
 class TestBackendSourceLocations(unittest.TestCase):

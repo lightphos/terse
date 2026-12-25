@@ -27,6 +27,7 @@ endef
 help:
 	@echo "Targets:"
 	@echo "  make run.NAME    - compile and run src/NAME.te with host tersec and run"
+	@echo "  make run.db      - run the SQLite database example (requires --feature sqlite)"
 	@echo "  make tst.NAME    - tst/t_NAME.te"
 	@echo "  make tst         - run all tst t_*.te file"
 	@echo "  make verify      - run host unit tests and all top-level Terse tests"
@@ -105,6 +106,9 @@ bld.%:
 run.%: bld.%
 	$(call RUN_OUT,$(OUT)/$*)
 
+run.db:
+	@mkdir -p $(OUT)
+	$(PYTHON) $(TERSEC) run $(dir)/db.te -o $(OUT)/db --feature sqlite
 
 tst.%:
 	@@mkdir -p $(OUT)
