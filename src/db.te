@@ -1,33 +1,32 @@
-// // TODO(stdlib extraction): migrate db.* calls from compiler builtins to the DB library.
-// // Connection (usually once at startup)
-// // db.connect("postgres://user:pass@localhost/db")
-// User { id: long, name: str, active: bool }
+use cnx.db.*
 
-// go {
-// db.connect("sqlite3://file/:memory:")
+go {
+  val conn = open(":memory:")
+  if !conn.is_open() {
+    pr(conn.error())
+  } else {
+    conn.exec("CREATE TABLE notes (id INTEGER, body TEXT, score REAL, extra TEXT)")
+    val insert = conn.prepare(
+      "INSERT INTO notes (id, body, score, extra) VALUES (?, ?, ?, ?)"
+    )
+    insert.bind_int(1, 7)
+    insert.bind_text(2, "prepared statement")
+    insert.bind_double(3, 3.5)
+    insert.bind_null(4)
+    insert.step()
+    insert.finalize()
 
-// db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, active INTEGER)")
-// db.exec("INSERT INTO users (id, name, active) VALUES (?, ?, ?)", 42, "Alice", true)
-
-// // Query returning typed rows
-// let users = db.query[User]("SELECT * FROM users WHERE active = ?", true)
-
-// pr("Users " + users[0].name)
-
-// // Single row
-// let user = db.query_one[User]("SELECT * FROM users WHERE id = ?", 42)
-// pr("Alice id " + user[0].id)
-// // Execute / insert / update
-// let rows = db.exec("UPDATE users SET name = ? WHERE id = ?", "Bob", 42)
-// pr("Rows " + rows)
-
-// // // Transactions
-// // db.tx {
-// //   db.exec("INSERT ...")
-// //   db.exec("UPDATE ...")
-// // }
-
-// // // Migrations (optional built-in)
-// // db.migrate("./migrations")
-// }
-
+    val query = conn.prepare("SELECT id, body, score, extra FROM notes")
+    if query.step() == DB_ROW {
+      val row = query.row()
+      pr(row.column_name(1))
+      pr(row.int(0))
+      pr(row.text(1))
+      pr(row.column_type(2))
+      pr(row.double(2) == 3.5)
+      pr(row.is_null(3))
+    }
+    query.finalize()
+    conn.close()
+  }
+}

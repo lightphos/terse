@@ -232,7 +232,7 @@ def _set_program_source_path(program, source_path):
     return program
 
 
-def _load_source_modules(program, source_path):
+def _load_source_modules(program, source_path, features=None):
     _set_program_source_path(program, source_path)
     module_root = os.path.realpath(_source_module_root(source_path))
     cache = {}
@@ -481,14 +481,16 @@ def _load_source_modules(program, source_path):
 
         try:
             import os as _os
-            if _os.environ.get("TERSE_AUTOLIB") == "1":
+            if _os.environ.get("TERSE_AUTOLIB") == "1" and not features:
                 key = module_lib_key(use.path)
                 if lib_is_fresh(key, [module_file]):
                     for function in functions_by_name.values():
                         function.external_lib = True
                     link_objs.append(lib_obj_path(key))
                 else:
-                    obj = ensure_module_lib(module_file, use.path, verbose=False, force=False)
+                    obj = ensure_module_lib(
+                        module_file, use.path, verbose=False, force=False, features=features
+                    )
                     if obj and os.path.isfile(obj):
                         for function in functions_by_name.values():
                             function.external_lib = True
@@ -715,14 +717,14 @@ def lib_is_fresh(name, sources):
             return False
     return set(meta.get("sources") or []) == set(os.path.abspath(p) for p in sources)
 
-def ensure_module_lib(module_file, use_path, verbose=False, force=False):
+def ensure_module_lib(module_file, use_path, verbose=False, force=False, features=None):
     key = module_lib_key(use_path)
-    if not force and lib_is_fresh(key, [module_file]):
+    if not force and not features and lib_is_fresh(key, [module_file]):
         return lib_obj_path(key)
     with open(module_file, encoding="utf-8") as f:
         src = f.read()
     code = compile_terse(src, None, keep_c=False, verbose=verbose, source_path=module_file,
-                         as_lib=True, force=True, lib_key=key)
+                         as_lib=True, force=True, lib_key=key, features=features)
     if code != 0:
         return None
     return lib_obj_path(key) if os.path.isfile(lib_obj_path(key)) else None
@@ -1021,6 +1023,38 @@ def _tls_hint():
     return "Linux: sudo apt install libssl-dev   OR   sudo dnf install openssl-devel"
 
 
+def _feature_compile_flags(features):
+    flags = []
+    if "sqlite" in features:
+        try:
+            result = subprocess.run(
+                ["pkg-config", "--cflags", "sqlite3"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if result.returncode == 0:
+                flags.extend(result.stdout.split())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return flags
+
+
+def _feature_link_flags(features):
+    flags = []
+    if "sqlite" in features:
+        try:
+            result = subprocess.run(
+                ["pkg-config", "--libs", "sqlite3"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                flags.extend(result.stdout.split())
+            else:
+                flags.append("-lsqlite3")
+        except (OSError, subprocess.TimeoutExpired):
+            flags.append("-lsqlite3")
+    return flags
+
+
 def _check_diagnostic(source_path, message, severity="error"):
     """Convert a compiler check message into the stable CLI diagnostic shape."""
     diagnostic = {
@@ -1100,14 +1134,20 @@ def _format_c_backend_failure(source_path, phase, output):
 
 
 def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
-                  as_lib=False, link_libs=True, force=False, lib_key=None):
+                  as_lib=False, link_libs=True, force=False, lib_key=None, features=None):
     try:
+        features = frozenset(features or ())
+        unknown_features = features - {"sqlite"}
+        if unknown_features:
+            print("unknown compiler feature(s): " + ", ".join(sorted(unknown_features)),
+                  file=sys.stderr)
+            return 1
         source_path = source_path or "input.te"
         deps = [os.path.abspath(source_path)] if os.path.isfile(source_path) else []
         toks = Lexer(src).tokenize()
         if verbose:
             print("tokens:", [(t.t.name, t.v) for t in toks[:40]])
-        prog = _load_source_modules(Parser(toks).parse_program(), source_path)
+        prog = _load_source_modules(Parser(toks).parse_program(), source_path, features=features)
         need_tls = _program_needs_tls(prog, source_path)
         if prog.toplevel is None and _is_test_source(source_path):
             prog.toplevel = _auto_test_toplevel(prog)
@@ -1168,14 +1208,16 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                         key = os.path.splitext(ap.split(marker, 1)[1])[0]
                         break
             out_obj = lib_obj_path(key)
-            if not force and lib_is_fresh(key, deps):
+            if not force and not features and lib_is_fresh(key, deps):
                 if verbose: print(f"Up to date -> {out_obj}")
                 return 0
             prefix = re.sub(r"\W", "_", key)
             for f in prog.funcs:
                 if not f.name.startswith("__module_"):
                     f.name = f"__module_{prefix}_{f.name}"
-            c_code = CodeGen(source_path).generate(prog, source_path=source_path, as_lib=True, skip_runtime=True)
+            c_code = CodeGen(source_path, features=features).generate(
+                prog, source_path=source_path, as_lib=True, skip_runtime=True
+            )
             c_file = os.path.join(module_lib_dir(key), "module.c")
             with open(c_file, "w", encoding="utf-8") as f:
                 f.write(c_code)
@@ -1183,7 +1225,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             r = subprocess.run(
                 [cc, "-O0", "-std=c11", "-c", c_file, "-o", out_obj,
                  "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-value"]
-                + _tls_cflags(need_tls),
+                + _tls_cflags(need_tls) + _feature_compile_flags(features),
                 capture_output=True, text=True)
             if r.returncode != 0:
                 err = (r.stderr or r.stdout or "").strip()
@@ -1203,7 +1245,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             out_bin = out_bin + ".exe"
         gcc_out = out_bin
 
-        if not force and os.path.isfile(gcc_out) and deps:
+        if not force and not features and os.path.isfile(gcc_out) and deps:
             try:
                 bmt = os.path.getmtime(gcc_out)
                 if all(os.path.getmtime(d) <= bmt for d in deps if os.path.isfile(d)):
@@ -1212,7 +1254,9 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             except OSError:
                 pass
 
-        c_code = CodeGen(source_path).generate(prog, source_path=source_path, as_lib=False, skip_runtime=False, need_tls=need_tls)
+        c_code = CodeGen(source_path, features=features).generate(
+            prog, source_path=source_path, as_lib=False, skip_runtime=False, need_tls=need_tls
+        )
         c_file = out_bin + ".c"
         os.makedirs(os.path.dirname(os.path.abspath(c_file)) or ".", exist_ok=True)
         with open(c_file, "w", encoding="utf-8") as f:
@@ -1255,7 +1299,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             r = subprocess.run(
                 [cc, "-O0", "-std=c11", "-c", c_file, "-o", main_obj,
                  "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-value", "-Wno-parentheses"]
-                + _tls_cflags(need_tls),
+                + _tls_cflags(need_tls) + _feature_compile_flags(features),
                 capture_output=True, text=True, env=run_env)
             if r.returncode != 0:
                 err = (r.stderr or r.stdout or "").strip()
@@ -1265,7 +1309,10 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
                     print("hint: OpenSSL headers not found. " + _tls_hint(), file=sys.stderr)
                     print("      Or disable TLS: TERSE_NO_TLS=1", file=sys.stderr)
                 return 1
-            cmd_l = [cc, "-O0", "-std=c11", "-o", gcc_out, main_obj] + link_objs + _tls_link_flags(need_tls)
+            cmd_l = (
+                [cc, "-O0", "-std=c11", "-o", gcc_out, main_obj]
+                + link_objs + _tls_link_flags(need_tls) + _feature_link_flags(features)
+            )
             if os.environ.get("TERSE_VERBOSE") or verbose:
                 print("gcc:", " ".join(cmd_l), file=sys.stderr)
             r = subprocess.run(cmd_l, capture_output=True, text=True, env=run_env)
@@ -1277,9 +1324,13 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             try: os.remove(main_obj)
             except OSError: pass
         else:
-            cmd = [cc, "-O0", "-std=c11",
-                   "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-value",
-                   "-Wno-parentheses", c_file, "-o", gcc_out] + _tls_link_flags(need_tls)
+            cmd = (
+                [cc, "-O0", "-std=c11",
+                 "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-value",
+                 "-Wno-parentheses", c_file, "-o", gcc_out]
+                + _tls_cflags(need_tls) + _feature_compile_flags(features)
+                + _tls_link_flags(need_tls) + _feature_link_flags(features)
+            )
             if os.environ.get("TERSE_VERBOSE") or verbose:
                 print("gcc:", " ".join(cmd), file=sys.stderr)
             r = subprocess.run(cmd, capture_output=True, text=True, env=run_env)
@@ -1326,6 +1377,8 @@ def main():
     ap.add_argument("--keep-c", action="store_true")
     ap.add_argument("-f", "--force", action="store_true")
     ap.add_argument("--no-libs", action="store_true")
+    ap.add_argument("--feature", action="append", default=[], choices=["sqlite"],
+                    help="enable an optional compiler runtime feature (repeatable; e.g. sqlite)")
     args = ap.parse_args()
     if args.diagnostics != "text" and args.command != "check":
         ap.error("--diagnostics is supported only with the check command")
@@ -1384,13 +1437,15 @@ def main():
             sys.exit(1)
     if args.command == "lib":
         sys.exit(compile_terse(src, args.output, args.keep_c, args.verbose, args.source,
-                               as_lib=True, force=args.force))
+                               as_lib=True, force=args.force, features=args.feature))
     if args.command == "build":
         sys.exit(compile_terse(src, args.output, args.keep_c, args.verbose, args.source,
-                               as_lib=False, link_libs=not args.no_libs, force=args.force))
+                               as_lib=False, link_libs=not args.no_libs, force=args.force,
+                               features=args.feature))
     if args.command == "run":
         code = compile_terse(src, args.output, args.keep_c, args.verbose, args.source,
-                             as_lib=False, link_libs=not args.no_libs, force=args.force)
+                             as_lib=False, link_libs=not args.no_libs, force=args.force,
+                             features=args.feature)
         if code != 0:
             sys.exit(code)
         if args.target == "windows" and not _is_windows_native():

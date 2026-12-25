@@ -95,6 +95,24 @@ import it with `use acme.math` and call its public API through the last path
 segment, for example `math.answer()`. Set `TERSE_LIB` to use a different
 module directory. Project-local modules take precedence.
 
+### SQLite
+
+The optional `cnx.db` module provides SQLite connections, prepared statements,
+and dynamic row access. It requires SQLite development files and an explicit
+compiler feature:
+
+```bash
+python3 compiler/tersec.py run src/db.te --feature sqlite
+```
+
+Use `use cnx.db.*` for the public API. Bind values before calling `step()`;
+inspect each result row when the status is `DB_ROW`, until it reaches
+`DB_DONE`; operation errors return `DB_ERROR` and can be inspected with
+`Conn.error()` or `Stmt.error()`. Call `finalize()` when finished with a
+statement. `Row.text()` is valid until the statement advances or closes; use
+`Row.is_null()` to distinguish SQL NULL from an empty string. For example, see
+[src/db.te](./src/db.te).
+
 ## Test Suite
 
 ```bash

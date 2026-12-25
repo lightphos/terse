@@ -34,14 +34,14 @@ def load_tersec_driver():
         sys.path.remove(ROOT)
 
 
-def compile_src(src: str, name: str = "t"):
+def compile_src(src: str, name: str = "t", extra_args=None):
     tmp = tempfile.mkdtemp(prefix="terse_test_")
     src_path = os.path.join(tmp, name + ".te")
     bin_path = os.path.join(tmp, name)
     with open(src_path, "w", encoding="utf-8") as f:
         f.write(src)
     r = subprocess.run(
-        [sys.executable, TERSEC, "build", src_path, "-o", bin_path],
+        [sys.executable, TERSEC, "build", src_path, "-o", bin_path] + list(extra_args or []),
         capture_output=True,
         text=True,
     )
@@ -94,6 +94,72 @@ class TestWindowsDistribution(unittest.TestCase):
         self.assertIn("terse-windows.zip", text)
         self.assertIn("actions/upload-artifact@v4", text)
         self.assertIn("Smoke test Windows installer", text)
+
+
+class TestSQLiteModule(unittest.TestCase):
+    def test_feature_is_required_for_sqlite_module(self):
+        source = textwrap.dedent("""\
+            use cnx.db
+            go { val conn = db.open(":memory:") }
+        """)
+        _, code, log = compile_src(source)
+        self.assertNotEqual(code, 0)
+        self.assertIn("requires compiler feature '--feature sqlite'", log)
+
+    def test_prepared_statement_and_dynamic_row(self):
+        source = textwrap.dedent("""\
+            use cnx.db.*
+            go {
+              val conn = open(":memory:")
+              if !conn.is_open() { pr(conn.error()) }
+              else {
+                val bad = conn.prepare("NOT SQL")
+                pr(bad.is_open())
+                pr(len(bad.error()) > 0)
+                pr(conn.exec("NOT SQL") == DB_ERROR)
+                pr(len(conn.error()) > 0)
+                pr(conn.exec("CREATE TABLE notes (id INTEGER, body TEXT, score REAL, extra TEXT)") == DB_DONE)
+                val insert = conn.prepare(
+                  "INSERT INTO notes (id, body, score, extra) VALUES (?, ?, ?, ?)"
+                )
+                insert.bind_int(1, 7)
+                insert.bind_text(2, "prepared statement")
+                insert.bind_double(3, 3.5)
+                insert.bind_null(4)
+                pr(insert.step() == DB_DONE)
+                insert.finalize()
+
+                val query = conn.prepare("SELECT id, body, score, extra FROM notes")
+                if query.step() == DB_ROW {
+                  val row = query.row()
+                  pr(row.column_count())
+                  pr(row.column_name(1))
+                  pr(row.int(0))
+                  pr(row.text(1))
+                  pr(row.column_type(2))
+                  pr(row.double(2) == 3.5)
+                  pr(row.is_null(3))
+                }
+                query.finalize()
+                conn.close()
+              }
+            }
+        """)
+        binary, code, log = compile_src(source, extra_args=["--feature", "sqlite"])
+        if code != 0 and (
+            ("sqlite3.h" in log and "file not found" in log)
+            or "library not found for -lsqlite3" in log
+            or "cannot find -lsqlite3" in log
+        ):
+            self.skipTest("SQLite development library is not installed")
+        self.assertEqual(code, 0, log)
+
+        rc, output, error = run_bin(binary)
+        self.assertEqual(rc, 0, error)
+        self.assertEqual(
+            output,
+            "false\ntrue\ntrue\ntrue\ntrue\ntrue\n4\nbody\n7\nprepared statement\n2\ntrue\ntrue\n",
+        )
 
 
 class TestBackendSourceLocations(unittest.TestCase):

@@ -21,7 +21,7 @@ from .utils import (
     _subst_type_name, _subst_type_node, _mangle_generic,
 )
 
-def get_runtime(need_tls: bool = False) -> str:
+def get_runtime(need_tls: bool = False, features=frozenset()) -> str:
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime.c")
     with open(path, encoding="utf-8") as f:
         rt = f.read()
@@ -71,6 +71,12 @@ def get_runtime(need_tls: bool = False) -> str:
     json_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "json_runtime.c")
     with open(json_path, encoding="utf-8") as f:
         rt += "\n" + f.read()
+    if "sqlite" in features:
+        sqlite_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "sqlite_runtime.c"
+        )
+        with open(sqlite_path, encoding="utf-8") as f:
+            rt += "\n" + f.read()
     return rt
 
 class CodeGen:
@@ -189,7 +195,7 @@ class CodeGen:
         return f"{function}({', '.join(args)})", return_type
 
 
-    def __init__(self, source_path=None):
+    def __init__(self, source_path=None, features=frozenset()):
         self.lines = []
         self.indent = 0
         self.lam_n = 0
@@ -202,6 +208,7 @@ class CodeGen:
         self.env = {}
         self.var_aliases = {}
         self.source_path = source_path or "?"
+        self.features = frozenset(features)
         self.route_handlers = []  # generated C funcs for routes
         self.record_field_types = {}
         self.method_names = {}
@@ -1259,6 +1266,41 @@ class CodeGen:
                     and e.func.obj.name == 'json':
                 args_c = [self.gen_expr(a)[0] for a in e.args]
                 return self.gen_host_json(e.func.field, args_c)
+            if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
+                    and e.func.obj.name == 'db' and e.func.field.startswith('sqlite_'):
+                if "sqlite" not in self.features:
+                    raise SyntaxError(
+                        f"db.{e.func.field} requires compiler feature '--feature sqlite'"
+                    )
+                functions = {
+                    "sqlite_open": ("terse_sqlite_open", "long"),
+                    "sqlite_close": ("terse_sqlite_close", "long"),
+                    "sqlite_error": ("terse_sqlite_error", "str"),
+                    "sqlite_prepare": ("terse_sqlite_prepare", "long"),
+                    "sqlite_finalize": ("terse_sqlite_finalize", "long"),
+                    "sqlite_step": ("terse_sqlite_step", "long"),
+                    "sqlite_reset": ("terse_sqlite_reset", "long"),
+                    "sqlite_clear_bindings": ("terse_sqlite_clear_bindings", "long"),
+                    "sqlite_bind_text": ("terse_sqlite_bind_text", "long"),
+                    "sqlite_bind_int": ("terse_sqlite_bind_int", "long"),
+                    "sqlite_bind_double": ("terse_sqlite_bind_double", "long"),
+                    "sqlite_bind_null": ("terse_sqlite_bind_null", "long"),
+                    "sqlite_column_count": ("terse_sqlite_column_count", "long"),
+                    "sqlite_column_name": ("terse_sqlite_column_name", "str"),
+                    "sqlite_column_type": ("terse_sqlite_column_type", "long"),
+                    "sqlite_column_is_null": ("terse_sqlite_column_is_null", "bool"),
+                    "sqlite_column_text": ("terse_sqlite_column_text", "str"),
+                    "sqlite_column_int": ("terse_sqlite_column_int", "long"),
+                    "sqlite_column_double": ("terse_sqlite_column_double", "dbl"),
+                    "sqlite_changes": ("terse_sqlite_changes", "long"),
+                    "sqlite_last_insert_rowid": ("terse_sqlite_last_insert_rowid", "long"),
+                }
+                intrinsic = functions.get(e.func.field)
+                if intrinsic is None:
+                    raise SyntaxError(f"unknown database intrinsic '{e.func.field}'")
+                cname, ret_type = intrinsic
+                args = [self.gen_expr(arg)[0] for arg in e.args]
+                return f"{cname}({', '.join(args)})", ret_type
             if isinstance(e.func, Member) and isinstance(e.func.obj, Var) \
                     and e.func.obj.name == 'prc' and e.func.field == 'exec':
                 # std.prc — execute through the operating system shell.
@@ -2725,7 +2767,7 @@ class CodeGen:
         if prog.toplevel is not None:
             register_tuple_literals(prog.toplevel)
 
-        out = [get_runtime(need_tls), ""]
+        out = [get_runtime(need_tls, self.features), ""]
         # Emit top-level fix constants
         for c in self.const_decls:
             tn = self.env.get(c.name, 'long')
