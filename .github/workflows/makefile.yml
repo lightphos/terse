@@ -70,11 +70,11 @@ jobs:
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
-        $home = Join-Path $env:TEMP "terse-installer-smoke"
-        & ./install.ps1 -TerseHome $home -SkipTls -Force
+        $terseHome = Join-Path $env:TEMP "terse-installer-smoke"
+        & ./install.ps1 -TerseHome $terseHome -SkipTls -Force
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         foreach ($name in @("tc.cmd", "tersec.cmd", "te.exe")) {
-          $path = Join-Path $home "bin\$name"
+          $path = Join-Path $terseHome "bin\$name"
           if (-not (Test-Path $path)) { throw "Installer did not create $path" }
         }
 
