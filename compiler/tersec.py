@@ -1247,6 +1247,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
             return 0
 
         out_bin = resolve_output_path(source_path, out_bin)
+        c_base = out_bin
         # Windows: PE binaries need a .exe suffix. Keep it as the real output.
         if _is_windows() and os.path.splitext(out_bin)[1].lower() != ".exe":
             out_bin = out_bin + ".exe"
@@ -1264,7 +1265,7 @@ def compile_terse(src, out_bin, keep_c=False, verbose=False, source_path=None,
         c_code = CodeGen(source_path, features=features).generate(
             prog, source_path=source_path, as_lib=False, skip_runtime=False, need_tls=need_tls
         )
-        c_file = out_bin + ".c"
+        c_file = c_base + ".c"
         os.makedirs(os.path.dirname(os.path.abspath(c_file)) or ".", exist_ok=True)
         with open(c_file, "w", encoding="utf-8") as f:
             f.write(c_code)
