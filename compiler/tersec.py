@@ -436,7 +436,11 @@ def _load_source_modules(program, source_path, features=None):
             for function in child_module['functions']:
                 functions_by_name[function.name] = function
 
-        prefix = re.sub(r'\W', '_', os.path.relpath(module_file, module_root)[:-3])
+        try:
+            module_prefix = os.path.relpath(module_file, module_root)[:-3]
+        except ValueError:
+            module_prefix = use.path.replace('.', os.sep)
+        prefix = re.sub(r'\W', '_', module_prefix)
         if _is_test_source(source_path):
             export_aliases = list(getattr(child, 'aliases', []) or [])
         else:

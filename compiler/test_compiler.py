@@ -17,6 +17,7 @@ import threading
 import textwrap
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.dirname(__file__))
 TERSEC = os.path.join(ROOT, "tersec.py")
@@ -1285,6 +1286,31 @@ class TestEntryPoints(unittest.TestCase):
 
 
 class TestModules(unittest.TestCase):
+    def test_use_module_across_mounts(self):
+        with tempfile.TemporaryDirectory(prefix="terse_cross_mount_") as home:
+            package_dir = os.path.join(home, "lib", "acme")
+            os.makedirs(package_dir)
+            with open(
+                os.path.join(package_dir, "math.te"), "w", encoding="utf-8"
+            ) as f:
+                f.write("pub fn answer() -> long = 42\n")
+
+            source_path = os.path.join(home, "app.te")
+            driver = load_tersec_driver()
+            program = driver.Parser(
+                driver.Lexer("use acme.math\ngo { pr(math.answer()); 0 }\n").tokenize()
+            ).parse_program()
+
+            with mock.patch.dict(os.environ, {"TERSE_HOME": home}), mock.patch.object(
+                driver.os.path, "relpath", side_effect=ValueError("different mounts")
+            ):
+                loaded = driver._load_source_modules(program, source_path)
+
+            self.assertTrue(
+                any(function.name.startswith("__module_acme_math_answer")
+                    for function in loaded.funcs)
+            )
+
     def test_use_module_from_terse_home_lib(self):
         with tempfile.TemporaryDirectory(prefix="terse_user_lib_") as home:
             package_dir = os.path.join(home, "lib", "acme")
