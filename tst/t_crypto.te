@@ -1,0 +1,58 @@
+use std.tst
+use std.str
+use crypto.crypto
+
+fn t_sha256_vectors() {
+  tst.eq(crypto.sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+  tst.eq(crypto.sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+  tst.eq(crypto.sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+  val wave = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  tst.eq(crypto.sha256(wave), "2816597888e4a0d3a36b82b83316ab32680eb8f00f8cd3b904d681246d285a0e")
+}
+
+fn t_hmac_vectors() {
+  tst.eq(crypto.hmacSha256("key", "The quick brown fox jumps over the lazy dog"),
+    "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8")
+  val longKey = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+  tst.eq(crypto.hmacSha256(longKey, "password-manager"),
+    "6f5dd4b95155efe978adc30cf7c5ab71f2caea1f1219598c157d59b22c64c3fc")
+}
+
+fn t_pbkdf2_vectors() {
+  tst.eq(crypto.pbkdf2Sha256("password", "salt", 1, 32),
+    "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b")
+  tst.eq(crypto.pbkdf2Sha256("password", "salt", 2, 32),
+    "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43")
+  tst.eq(crypto.pbkdf2Sha256("password", "salt", 3, 17),
+    "ad35240ac683febfaf3cd49d845473fbbb")
+  tst.eq(crypto.pbkdf2Sha256("password", "salt", 1, 64),
+    "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b4dbf3a2f3dad3377264bb7b8e8330d4efc7451418617dabef683735361cdc18c")
+  tst.eq(crypto.pbkdf2Sha256("password", "salt", 0, 32), "")
+  tst.eq(crypto.pbkdf2Sha256("password", "salt", 1, 0), "")
+}
+
+fn t_password_format() {
+  val expected2 = "pbkdf2-sha256$2$ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43"
+  tst.eq(crypto.verifyPassword("password", "salt", expected2), true)
+  tst.eq(crypto.verifyPassword("wrong", "salt", expected2), false)
+  tst.eq(crypto.verifyPassword("password", "salt", "legacy:hash"), false)
+  tst.eq(crypto.verifyPassword("password", "salt", "pbkdf2-sha256$0$abc"), false)
+  tst.eq(crypto.verifyPassword("password", "salt", "pbkdf2-sha256$19999999$abc"), false)
+  tst.eq(crypto.verifyPassword("password", "salt", "other$2$abc"), false)
+}
+
+fn t_password_hash_roundtrip() {
+  val salt = "0123456789abcdef"
+  val hashed = crypto.hashPassword("s3cret-pass", salt)
+  tst.eq(str.starts(hashed, "pbkdf2-sha256$1000$"), true)
+  tst.eq(crypto.verifyPassword("s3cret-pass", salt, hashed), true)
+}
+
+fn t_salt_generation() {
+  val first = crypto.makeSalt("alice")
+  val second = crypto.makeSalt("alice")
+  tst.eq(len(first), 32)
+  tst.eq(len(second), 32)
+  tst.ne(first, second)
+}

@@ -95,6 +95,38 @@ import it with `use acme.math` and call its public API through the last path
 segment, for example `math.answer()`. Set `TERSE_LIB` to use a different
 module directory. Project-local modules take precedence.
 
+### Crypto package
+
+`lib/crypto/crypto.te` is a pure-Terse crypto package with no additional C or
+Python dependencies. Import it with `use crypto.crypto`:
+
+```terse
+use crypto.crypto
+
+val salt = crypto.makeSalt("alice")
+val stored = crypto.hashPassword("correct horse battery staple", salt)
+val ok = crypto.verifyPassword("correct horse battery staple", salt, stored)
+```
+
+Public API (all digests use lowercase hex):
+
+```terse
+crypto.sha256(message) -> str
+crypto.hmacSha256(key, message) -> str
+crypto.pbkdf2Sha256(password, salt, iterations, keyLen) -> str
+crypto.hashPassword(password, salt) -> str
+crypto.verifyPassword(password, salt, expected) -> bool
+crypto.makeSalt(seed = "") -> str
+```
+
+`hashPassword` uses PBKDF2-HMAC-SHA256 with `HASH_ITERATIONS` (default `1000`)
+and stores `pbkdf2-sha256$<iterations>$<hex>`; `verifyPassword` accepts stored
+hashes up to `MAX_ITERATIONS` (default `1000000`). `makeSalt` returns 32 hex
+characters derived from the seed and clocks; mix in OS entropy (for example,
+SQLite `randomblob`) when you need unpredictable salts. See
+[`doc/SPEC.md`](./doc/SPEC.md) for the full behavior notes and the Terse tests
+in `tst/t_crypto.te`.
+
 ### Database connections
 
 The `cnx.db` module defines shared configuration, status codes, and backend

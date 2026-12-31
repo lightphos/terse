@@ -403,6 +403,33 @@ def _load_source_modules(program, source_path, features=None):
         functions_by_name = {}
         child_namespaces = {}
         child_symbols = {}
+        nested_fixes = []
+        nested_recs = []
+        nested_methods = []
+        nested_sigs = []
+        nested_enums = []
+        nested_aliases = []
+
+        def _merge_nested_module(dep):
+            for fx in dep.get('fixes') or []:
+                if not any(x.name == fx.name for x in nested_fixes):
+                    nested_fixes.append(fx)
+            for rec in dep.get('recs') or []:
+                if not any(x.name == rec.name for x in nested_recs):
+                    nested_recs.append(rec)
+            for method in dep.get('methods') or []:
+                if not any(x.receiver == method.receiver and x.name == method.name for x in nested_methods):
+                    nested_methods.append(method)
+            for sig in dep.get('sigs') or []:
+                if not any(x.name == sig.name for x in nested_sigs):
+                    nested_sigs.append(sig)
+            for en in dep.get('enums') or []:
+                if not any(x.name == en.name for x in nested_enums):
+                    nested_enums.append(en)
+            for alias in dep.get('aliases') or []:
+                if not any(x.name == alias.name for x in nested_aliases):
+                    nested_aliases.append(alias)
+
         for child_use in child.uses:
             if child_use.path.startswith('std.'):
                 builtin = child_use.path.split('.')[-1]
@@ -414,10 +441,12 @@ def _load_source_modules(program, source_path, features=None):
                     }
                     for function in child_module['functions']:
                         functions_by_name[function.name] = function
+                    _merge_nested_module(child_module)
                 elif child_use.alias != builtin:
                     child_namespaces[child_use.alias] = {'__builtin_module__': builtin}
                 continue
             child_module = load_module(child_use)
+            _merge_nested_module(child_module)
             if child_use.glob:
                 for name, qualified in child_module['exports'].items():
                     if name in child_symbols or name in child_namespaces:
@@ -477,7 +506,32 @@ def _load_source_modules(program, source_path, features=None):
                 internal = f"__module_{prefix}_fix_{fx.name}"
                 local_functions[fx.name] = internal
                 processed_fixes.append(FixDecl(internal, fx.value, fx.typ, public=False))
+        existing_fix_names = {fx.name for fx in processed_fixes}
+        for fx in nested_fixes:
+            if fx.name not in existing_fix_names:
+                processed_fixes.append(fx)
+                existing_fix_names.add(fx.name)
         child.fixes = processed_fixes
+        existing_rec_names = {r.name for r in child.recs}
+        for rec in nested_recs:
+            if rec.name not in existing_rec_names:
+                child.recs.append(rec)
+                existing_rec_names.add(rec.name)
+        existing_enum_names = {e.name for e in child.enums}
+        for en in nested_enums:
+            if en.name not in existing_enum_names:
+                child.enums.append(en)
+                existing_enum_names.add(en.name)
+        existing_sig_names = {sg.name for sg in child.sigs}
+        for sg in nested_sigs:
+            if sg.name not in existing_sig_names:
+                child.sigs.append(sg)
+                existing_sig_names.add(sg.name)
+        existing_alias_names = {a.name for a in getattr(child, 'aliases', []) or []}
+        for alias in nested_aliases:
+            if alias.name not in existing_alias_names:
+                child.aliases.append(alias)
+                existing_alias_names.add(alias.name)
         for function in child.funcs:
             function.body = _rewrite_module_expr(function.body, local_functions, child_namespaces)
             # name already mangled above
@@ -518,6 +572,12 @@ def _load_source_modules(program, source_path, features=None):
         # Rewrite method bodies with local module function map
         for m in export_methods:
             m.body = _rewrite_module_expr(m.body, local_functions, child_namespaces)
+        existing_method_keys = {(m.receiver, m.name) for m in export_methods}
+        for m in nested_methods:
+            key = (m.receiver, m.name)
+            if key not in existing_method_keys:
+                export_methods.append(m)
+                existing_method_keys.add(key)
         if _is_test_source(source_path):
             export_enums = list(child.enums)
         else:

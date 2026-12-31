@@ -1,0 +1,430 @@
+// Optional package: use crypto.crypto
+// Pure Terse SHA-256, HMAC-SHA256, PBKDF2-HMAC-SHA256, and password helpers.
+//
+// All arithmetic is unsigned 32-bit modular arithmetic emulated with `long`.
+// Bitwise xor/and use compact 6-bit lookup tables, so the package needs no
+// compiler or runtime additions. Outputs are lowercase hex strings.
+
+use std.str
+use time.tim
+
+// Default PBKDF2 iteration count for password hashing.
+pub fix HASH_ITERATIONS: long = 1000
+
+// Prefix stored with password hashes ("pbkdf2-sha256$<iterations>$<hex>").
+pub fix HASH_PREFIX: str = "pbkdf2-sha256"
+
+// Maximum accepted iteration count when verifying a stored hash.
+pub fix MAX_ITERATIONS: long = 1000000
+
+// 64x64 nibble tables encoded as ASCII (result + 48).
+fix XOR_TABLE: str = "0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmno1032547698;:=<?>A@CBEDGFIHKJMLONQPSRUTWVYX[Z]\\_^a`cbedgfihkjmlon23016745:;89>?<=BC@AFGDEJKHINOLMRSPQVWTUZ[XY^_\\]bc`afgdejkhinolm32107654;:98?>=<CBA@GFEDKJIHONMLSRQPWVUT[ZYX_^]\\cba`gfedkjihonml45670123<=>?89:;DEFG@ABCLMNOHIJKTUVWPQRS\\]^_XYZ[defg`abclmnohijk54761032=<?>98;:EDGFA@CBMLONIHKJUTWVQPSR]\\_^YX[Zedgfa`cbmlonihkj67452301>?<=:;89FGDEBC@ANOLMJKHIVWTURSPQ^_\\]Z[XYfgdebc`anolmjkhi76543210?>=<;:98GFEDCBA@ONMLKJIHWVUTSRQP_^]\\[ZYXgfedcba`onmlkjih89:;<=>?01234567HIJKLMNO@ABCDEFGXYZ[\\]^_PQRSTUVWhijklmno`abcdefg98;:=<?>10325476IHKJMLONA@CBEDGFYX[Z]\\_^QPSRUTWVihkjmlona`cbedgf:;89>?<=23016745JKHINOLMBC@AFGDEZ[XY^_\\]RSPQVWTUjkhinolmbc`afgde;:98?>=<32107654KJIHONMLCBA@GFED[ZYX_^]\\SRQPWVUTkjihonmlcba`gfed<=>?89:;45670123LMNOHIJKDEFG@ABC\\]^_XYZ[TUVWPQRSlmnohijkdefg`abc=<?>98;:54761032MLONIHKJEDGFA@CB]\\_^YX[ZUTWVQPSRmlonihkjedgfa`cb>?<=:;8967452301NOLMJKHIFGDEBC@A^_\\]Z[XYVWTURSPQnolmjkhifgdebc`a?>=<;:9876543210ONMLKJIHGFEDCBA@_^]\\[ZYXWVUTSRQPonmlkjihgfedcba`@ABCDEFGHIJKLMNO0123456789:;<=>?`abcdefghijklmnoPQRSTUVWXYZ[\\]^_A@CBEDGFIHKJMLON1032547698;:=<?>a`cbedgfihkjmlonQPSRUTWVYX[Z]\\_^BC@AFGDEJKHINOLM23016745:;89>?<=bc`afgdejkhinolmRSPQVWTUZ[XY^_\\]CBA@GFEDKJIHONML32107654;:98?>=<cba`gfedkjihonmlSRQPWVUT[ZYX_^]\\DEFG@ABCLMNOHIJK45670123<=>?89:;defg`abclmnohijkTUVWPQRS\\]^_XYZ[EDGFA@CBMLONIHKJ54761032=<?>98;:edgfa`cbmlonihkjUTWVQPSR]\\_^YX[ZFGDEBC@ANOLMJKHI67452301>?<=:;89fgdebc`anolmjkhiVWTURSPQ^_\\]Z[XYGFEDCBA@ONMLKJIH76543210?>=<;:98gfedcba`onmlkjihWVUTSRQP_^]\\[ZYXHIJKLMNO@ABCDEFG89:;<=>?01234567hijklmno`abcdefgXYZ[\\]^_PQRSTUVWIHKJMLONA@CBEDGF98;:=<?>10325476ihkjmlona`cbedgfYX[Z]\\_^QPSRUTWVJKHINOLMBC@AFGDE:;89>?<=23016745jkhinolmbc`afgdeZ[XY^_\\]RSPQVWTUKJIHONMLCBA@GFED;:98?>=<32107654kjihonmlcba`gfed[ZYX_^]\\SRQPWVUTLMNOHIJKDEFG@ABC<=>?89:;45670123lmnohijkdefg`abc\\]^_XYZ[TUVWPQRSMLONIHKJEDGFA@CB=<?>98;:54761032mlonihkjedgfa`cb]\\_^YX[ZUTWVQPSRNOLMJKHIFGDEBC@A>?<=:;8967452301nolmjkhifgdebc`a^_\\]Z[XYVWTURSPQONMLKJIHGFEDCBA@?>=<;:9876543210onmlkjihgfedcba`_^]\\[ZYXWVUTSRQPPQRSTUVWXYZ[\\]^_`abcdefghijklmno0123456789:;<=>?@ABCDEFGHIJKLMNOQPSRUTWVYX[Z]\\_^a`cbedgfihkjmlon1032547698;:=<?>A@CBEDGFIHKJMLONRSPQVWTUZ[XY^_\\]bc`afgdejkhinolm23016745:;89>?<=BC@AFGDEJKHINOLMSRQPWVUT[ZYX_^]\\cba`gfedkjihonml32107654;:98?>=<CBA@GFEDKJIHONMLTUVWPQRS\\]^_XYZ[defg`abclmnohijk45670123<=>?89:;DEFG@ABCLMNOHIJKUTWVQPSR]\\_^YX[Zedgfa`cbmlonihkj54761032=<?>98;:EDGFA@CBMLONIHKJVWTURSPQ^_\\]Z[XYfgdebc`anolmjkhi67452301>?<=:;89FGDEBC@ANOLMJKHIWVUTSRQP_^]\\[ZYXgfedcba`onmlkjih76543210?>=<;:98GFEDCBA@ONMLKJIHXYZ[\\]^_PQRSTUVWhijklmno`abcdefg89:;<=>?01234567HIJKLMNO@ABCDEFGYX[Z]\\_^QPSRUTWVihkjmlona`cbedgf98;:=<?>10325476IHKJMLONA@CBEDGFZ[XY^_\\]RSPQVWTUjkhinolmbc`afgde:;89>?<=23016745JKHINOLMBC@AFGDE[ZYX_^]\\SRQPWVUTkjihonmlcba`gfed;:98?>=<32107654KJIHONMLCBA@GFED\\]^_XYZ[TUVWPQRSlmnohijkdefg`abc<=>?89:;45670123LMNOHIJKDEFG@ABC]\\_^YX[ZUTWVQPSRmlonihkjedgfa`cb=<?>98;:54761032MLONIHKJEDGFA@CB^_\\]Z[XYVWTURSPQnolmjkhifgdebc`a>?<=:;8967452301NOLMJKHIFGDEBC@A_^]\\[ZYXWVUTSRQPonmlkjihgfedcba`?>=<;:9876543210ONMLKJIHGFEDCBA@`abcdefghijklmnoPQRSTUVWXYZ[\\]^_@ABCDEFGHIJKLMNO0123456789:;<=>?a`cbedgfihkjmlonQPSRUTWVYX[Z]\\_^A@CBEDGFIHKJMLON1032547698;:=<?>bc`afgdejkhinolmRSPQVWTUZ[XY^_\\]BC@AFGDEJKHINOLM23016745:;89>?<=cba`gfedkjihonmlSRQPWVUT[ZYX_^]\\CBA@GFEDKJIHONML32107654;:98?>=<defg`abclmnohijkTUVWPQRS\\]^_XYZ[DEFG@ABCLMNOHIJK45670123<=>?89:;edgfa`cbmlonihkjUTWVQPSR]\\_^YX[ZEDGFA@CBMLONIHKJ54761032=<?>98;:fgdebc`anolmjkhiVWTURSPQ^_\\]Z[XYFGDEBC@ANOLMJKHI67452301>?<=:;89gfedcba`onmlkjihWVUTSRQP_^]\\[ZYXGFEDCBA@ONMLKJIH76543210?>=<;:98hijklmno`abcdefgXYZ[\\]^_PQRSTUVWHIJKLMNO@ABCDEFG89:;<=>?01234567ihkjmlona`cbedgfYX[Z]\\_^QPSRUTWVIHKJMLONA@CBEDGF98;:=<?>10325476jkhinolmbc`afgdeZ[XY^_\\]RSPQVWTUJKHINOLMBC@AFGDE:;89>?<=23016745kjihonmlcba`gfed[ZYX_^]\\SRQPWVUTKJIHONMLCBA@GFED;:98?>=<32107654lmnohijkdefg`abc\\]^_XYZ[TUVWPQRSLMNOHIJKDEFG@ABC<=>?89:;45670123mlonihkjedgfa`cb]\\_^YX[ZUTWVQPSRMLONIHKJEDGFA@CB=<?>98;:54761032nolmjkhifgdebc`a^_\\]Z[XYVWTURSPQNOLMJKHIFGDEBC@A>?<=:;8967452301onmlkjihgfedcba`_^]\\[ZYXWVUTSRQPONMLKJIHGFEDCBA@?>=<;:9876543210"
+fix AND_TABLE: str = "00000000000000000000000000000000000000000000000000000000000000000101010101010101010101010101010101010101010101010101010101010101002200220022002200220022002200220022002200220022002200220022002201230123012301230123012301230123012301230123012301230123012301230000444400004444000044440000444400004444000044440000444400004444010145450101454501014545010145450101454501014545010145450101454500224466002244660022446600224466002244660022446600224466002244660123456701234567012345670123456701234567012345670123456701234567000000008888888800000000888888880000000088888888000000008888888801010101898989890101010189898989010101018989898901010101898989890022002288::88::0022002288::88::0022002288::88::0022002288::88::0123012389:;89:;0123012389:;89:;0123012389:;89:;0123012389:;89:;000044448888<<<<000044448888<<<<000044448888<<<<000044448888<<<<010145458989<=<=010145458989<=<=010145458989<=<=010145458989<=<=0022446688::<<>>0022446688::<<>>0022446688::<<>>0022446688::<<>>0123456789:;<=>?0123456789:;<=>?0123456789:;<=>?0123456789:;<=>?0000000000000000@@@@@@@@@@@@@@@@0000000000000000@@@@@@@@@@@@@@@@0101010101010101@A@A@A@A@A@A@A@A0101010101010101@A@A@A@A@A@A@A@A0022002200220022@@BB@@BB@@BB@@BB0022002200220022@@BB@@BB@@BB@@BB0123012301230123@ABC@ABC@ABC@ABC0123012301230123@ABC@ABC@ABC@ABC0000444400004444@@@@DDDD@@@@DDDD0000444400004444@@@@DDDD@@@@DDDD0101454501014545@A@ADEDE@A@ADEDE0101454501014545@A@ADEDE@A@ADEDE0022446600224466@@BBDDFF@@BBDDFF0022446600224466@@BBDDFF@@BBDDFF0123456701234567@ABCDEFG@ABCDEFG0123456701234567@ABCDEFG@ABCDEFG0000000088888888@@@@@@@@HHHHHHHH0000000088888888@@@@@@@@HHHHHHHH0101010189898989@A@A@A@AHIHIHIHI0101010189898989@A@A@A@AHIHIHIHI0022002288::88::@@BB@@BBHHJJHHJJ0022002288::88::@@BB@@BBHHJJHHJJ0123012389:;89:;@ABC@ABCHIJKHIJK0123012389:;89:;@ABC@ABCHIJKHIJK000044448888<<<<@@@@DDDDHHHHLLLL000044448888<<<<@@@@DDDDHHHHLLLL010145458989<=<=@A@ADEDEHIHILMLM010145458989<=<=@A@ADEDEHIHILMLM0022446688::<<>>@@BBDDFFHHJJLLNN0022446688::<<>>@@BBDDFFHHJJLLNN0123456789:;<=>?@ABCDEFGHIJKLMNO0123456789:;<=>?@ABCDEFGHIJKLMNO00000000000000000000000000000000PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP01010101010101010101010101010101PQPQPQPQPQPQPQPQPQPQPQPQPQPQPQPQ00220022002200220022002200220022PPRRPPRRPPRRPPRRPPRRPPRRPPRRPPRR01230123012301230123012301230123PQRSPQRSPQRSPQRSPQRSPQRSPQRSPQRS00004444000044440000444400004444PPPPTTTTPPPPTTTTPPPPTTTTPPPPTTTT01014545010145450101454501014545PQPQTUTUPQPQTUTUPQPQTUTUPQPQTUTU00224466002244660022446600224466PPRRTTVVPPRRTTVVPPRRTTVVPPRRTTVV01234567012345670123456701234567PQRSTUVWPQRSTUVWPQRSTUVWPQRSTUVW00000000888888880000000088888888PPPPPPPPXXXXXXXXPPPPPPPPXXXXXXXX01010101898989890101010189898989PQPQPQPQXYXYXYXYPQPQPQPQXYXYXYXY0022002288::88::0022002288::88::PPRRPPRRXXZZXXZZPPRRPPRRXXZZXXZZ0123012389:;89:;0123012389:;89:;PQRSPQRSXYZ[XYZ[PQRSPQRSXYZ[XYZ[000044448888<<<<000044448888<<<<PPPPTTTTXXXX\\\\\\\\PPPPTTTTXXXX\\\\\\\\010145458989<=<=010145458989<=<=PQPQTUTUXYXY\\]\\]PQPQTUTUXYXY\\]\\]0022446688::<<>>0022446688::<<>>PPRRTTVVXXZZ\\\\^^PPRRTTVVXXZZ\\\\^^0123456789:;<=>?0123456789:;<=>?PQRSTUVWXYZ[\\]^_PQRSTUVWXYZ[\\]^_0000000000000000@@@@@@@@@@@@@@@@PPPPPPPPPPPPPPPP````````````````0101010101010101@A@A@A@A@A@A@A@APQPQPQPQPQPQPQPQ`a`a`a`a`a`a`a`a0022002200220022@@BB@@BB@@BB@@BBPPRRPPRRPPRRPPRR``bb``bb``bb``bb0123012301230123@ABC@ABC@ABC@ABCPQRSPQRSPQRSPQRS`abc`abc`abc`abc0000444400004444@@@@DDDD@@@@DDDDPPPPTTTTPPPPTTTT````dddd````dddd0101454501014545@A@ADEDE@A@ADEDEPQPQTUTUPQPQTUTU`a`adede`a`adede0022446600224466@@BBDDFF@@BBDDFFPPRRTTVVPPRRTTVV``bbddff``bbddff0123456701234567@ABCDEFG@ABCDEFGPQRSTUVWPQRSTUVW`abcdefg`abcdefg0000000088888888@@@@@@@@HHHHHHHHPPPPPPPPXXXXXXXX````````hhhhhhhh0101010189898989@A@A@A@AHIHIHIHIPQPQPQPQXYXYXYXY`a`a`a`ahihihihi0022002288::88::@@BB@@BBHHJJHHJJPPRRPPRRXXZZXXZZ``bb``bbhhjjhhjj0123012389:;89:;@ABC@ABCHIJKHIJKPQRSPQRSXYZ[XYZ[`abc`abchijkhijk000044448888<<<<@@@@DDDDHHHHLLLLPPPPTTTTXXXX\\\\\\\\````ddddhhhhllll010145458989<=<=@A@ADEDEHIHILMLMPQPQTUTUXYXY\\]\\]`a`adedehihilmlm0022446688::<<>>@@BBDDFFHHJJLLNNPPRRTTVVXXZZ\\\\^^``bbddffhhjjllnn0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmno"
+
+// Internal SHA-256 state (all words fit in 32 bits).
+// Exported because module records must be public to cross module calls.
+pub HashState {
+  h0: long
+  h1: long
+  h2: long
+  h3: long
+  h4: long
+  h5: long
+  h6: long
+  h7: long
+}
+
+fn initHashState() -> HashState {
+  ret HashState {
+    h0: 1779033703,
+    h1: 3144134277,
+    h2: 1013904242,
+    h3: 2773480762,
+    h4: 1359893119,
+    h5: 2600822924,
+    h6: 528734635,
+    h7: 1541459225
+  }
+}
+
+fn roundConstants() -> [long] {
+  ret [1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]
+}
+
+// Bitwise helpers over unsigned 32-bit values.
+fn xor32(a: long, b: long) -> long {
+  var x = a
+  var y = b
+  var result = 0
+  var place = 1
+  lp i = 0; i < 5; i += 1 {
+    val qx = x / 64
+    val na = x - qx * 64
+    x = qx
+    val qy = y / 64
+    val nb = y - qy * 64
+    y = qy
+    result += (XOR_TABLE[na * 64 + nb] - 48) * place
+    place *= 64
+  }
+  result += (XOR_TABLE[x * 64 + y] - 48) * place
+  ret result
+}
+
+fn and32(a: long, b: long) -> long {
+  var x = a
+  var y = b
+  var result = 0
+  var place = 1
+  lp i = 0; i < 5; i += 1 {
+    val qx = x / 64
+    val na = x - qx * 64
+    x = qx
+    val qy = y / 64
+    val nb = y - qy * 64
+    y = qy
+    result += (AND_TABLE[na * 64 + nb] - 48) * place
+    place *= 64
+  }
+  result += (AND_TABLE[x * 64 + y] - 48) * place
+  ret result
+}
+
+// Rotate right by `n` bits: divisor = 2^n, multiplier = 2^(32-n).
+fn rotr32(x: long, divisor: long, multiplier: long) -> long {
+  val q = x / divisor
+  ret q + (x - q * divisor) * multiplier
+}
+
+fn xorByte(a: long, b: long) -> long {
+  val ah = a / 16
+  val al = a - ah * 16
+  val bh = b / 16
+  val bl = b - bh * 16
+  val hi = XOR_TABLE[ah * 64 + bh] - 48
+  val lo = XOR_TABLE[al * 64 + bl] - 48
+  ret hi * 16 + lo
+}
+
+fn stringBytes(text: str) -> [long] {
+  var out: [long] = []
+  val n = len(text)
+  lp i = 0; i < n; i += 1 {
+    out = out + text[i]
+  }
+  ret out
+}
+
+fn bytesToHex(data: [long]) -> str {
+  val digits = "0123456789abcdef"
+  var out = ""
+  val n = len(data)
+  lp i = 0; i < n; i += 1 {
+    val b = data[i]
+    val hi = b / 16
+    val lo = b - hi * 16
+    out = out + digits[hi..hi + 1] + digits[lo..lo + 1]
+  }
+  ret out
+}
+
+fn parseDecimal(text: str) -> long {
+  val n = len(text)
+  if n == 0 { ret -1 }
+  var value = 0
+  lp i = 0; i < n; i += 1 {
+    val ch = text[i]
+    if ch < 48 || ch > 57 { ret -1 }
+    if value > 100000000 { ret -1 }
+    value = value * 10 + (ch - 48)
+  }
+  ret value
+}
+
+fn secureEquals(a: str, b: str) -> bool {
+  if len(a) != len(b) { ret false }
+  var diff = 0
+  val n = len(a)
+  lp i = 0; i < n; i += 1 {
+    val d = a[i] - b[i]
+    if d < 0 { diff += 0 - d } else { diff += d }
+  }
+  ret diff == 0
+}
+
+// Append SHA-256 padding and the 64-bit big-endian bit length.
+// totalLen includes any prefix blocks already processed before `data`.
+fn padBytes(data: [long], totalLen: long) -> [long] {
+  var bytes = data
+  bytes = bytes + 128
+  val rem = (totalLen + 1) % 64
+  val pad = rem <= 56 ? 56 - rem : 120 - rem
+  var pi = 0
+  lp pi < pad {
+    bytes = bytes + 0
+    pi += 1
+  }
+  var remaining = totalLen * 8
+  val q0 = remaining / 256
+  val b0 = remaining - q0 * 256
+  remaining = q0
+  val q1 = remaining / 256
+  val b1 = remaining - q1 * 256
+  remaining = q1
+  val q2 = remaining / 256
+  val b2 = remaining - q2 * 256
+  remaining = q2
+  val q3 = remaining / 256
+  val b3 = remaining - q3 * 256
+  remaining = q3
+  val q4 = remaining / 256
+  val b4 = remaining - q4 * 256
+  remaining = q4
+  val q5 = remaining / 256
+  val b5 = remaining - q5 * 256
+  remaining = q5
+  val q6 = remaining / 256
+  val b6 = remaining - q6 * 256
+  remaining = q6
+  val b7 = remaining % 256
+  bytes = bytes + [b7, b6, b5, b4, b3, b2, b1, b0]
+  ret bytes
+}
+
+// Compress one 64-byte block into the SHA-256 state.
+fn compressState(state: HashState, bytes: [long], base: long, kList: [long]) -> HashState {
+  val w0 = bytes[base] * 16777216 + bytes[base + 1] * 65536 + bytes[base + 2] * 256 + bytes[base + 3]
+  val w1 = bytes[base + 4] * 16777216 + bytes[base + 5] * 65536 + bytes[base + 6] * 256 + bytes[base + 7]
+  val w2 = bytes[base + 8] * 16777216 + bytes[base + 9] * 65536 + bytes[base + 10] * 256 + bytes[base + 11]
+  val w3 = bytes[base + 12] * 16777216 + bytes[base + 13] * 65536 + bytes[base + 14] * 256 + bytes[base + 15]
+  val w4 = bytes[base + 16] * 16777216 + bytes[base + 17] * 65536 + bytes[base + 18] * 256 + bytes[base + 19]
+  val w5 = bytes[base + 20] * 16777216 + bytes[base + 21] * 65536 + bytes[base + 22] * 256 + bytes[base + 23]
+  val w6 = bytes[base + 24] * 16777216 + bytes[base + 25] * 65536 + bytes[base + 26] * 256 + bytes[base + 27]
+  val w7 = bytes[base + 28] * 16777216 + bytes[base + 29] * 65536 + bytes[base + 30] * 256 + bytes[base + 31]
+  val w8 = bytes[base + 32] * 16777216 + bytes[base + 33] * 65536 + bytes[base + 34] * 256 + bytes[base + 35]
+  val w9 = bytes[base + 36] * 16777216 + bytes[base + 37] * 65536 + bytes[base + 38] * 256 + bytes[base + 39]
+  val w10 = bytes[base + 40] * 16777216 + bytes[base + 41] * 65536 + bytes[base + 42] * 256 + bytes[base + 43]
+  val w11 = bytes[base + 44] * 16777216 + bytes[base + 45] * 65536 + bytes[base + 46] * 256 + bytes[base + 47]
+  val w12 = bytes[base + 48] * 16777216 + bytes[base + 49] * 65536 + bytes[base + 50] * 256 + bytes[base + 51]
+  val w13 = bytes[base + 52] * 16777216 + bytes[base + 53] * 65536 + bytes[base + 54] * 256 + bytes[base + 55]
+  val w14 = bytes[base + 56] * 16777216 + bytes[base + 57] * 65536 + bytes[base + 58] * 256 + bytes[base + 59]
+  val w15 = bytes[base + 60] * 16777216 + bytes[base + 61] * 65536 + bytes[base + 62] * 256 + bytes[base + 63]
+
+  var ws: [long] = [w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15]
+  lp wt = 16; wt < 64; wt += 1 {
+    val p2 = ws[wt - 2]
+    val p15 = ws[wt - 15]
+    val s0 = xor32(xor32(rotr32(p15, 128, 33554432), rotr32(p15, 262144, 16384)), (p15 / 8))
+    val s1 = xor32(xor32(rotr32(p2, 131072, 32768), rotr32(p2, 524288, 8192)), (p2 / 1024))
+    var nw = ws[wt - 16] + s0 + ws[wt - 7] + s1
+    if nw >= 4294967296 { nw -= 4294967296 }
+    if nw >= 4294967296 { nw -= 4294967296 }
+    if nw >= 4294967296 { nw -= 4294967296 }
+    ws = ws + nw
+  }
+
+  var a = state.h0
+  var b = state.h1
+  var c = state.h2
+  var d = state.h3
+  var e = state.h4
+  var f = state.h5
+  var g = state.h6
+  var h = state.h7
+
+  lp t = 0; t < 64; t += 1 {
+    val S1 = xor32(xor32(rotr32(e, 64, 67108864), rotr32(e, 2048, 2097152)), rotr32(e, 33554432, 128))
+    val ch = xor32(g, and32(e, xor32(f, g)))
+    var temp1 = h + S1 + ch + kList[t] + ws[t]
+    if temp1 >= 4294967296 { temp1 -= 4294967296 }
+    if temp1 >= 4294967296 { temp1 -= 4294967296 }
+    if temp1 >= 4294967296 { temp1 -= 4294967296 }
+    if temp1 >= 4294967296 { temp1 -= 4294967296 }
+    val S0 = xor32(xor32(rotr32(a, 4, 1073741824), rotr32(a, 8192, 524288)), rotr32(a, 4194304, 1024))
+    val maj = xor32(a, and32(xor32(a, b), xor32(a, c)))
+    var temp2 = S0 + maj
+    if temp2 >= 4294967296 { temp2 -= 4294967296 }
+    h = g
+    g = f
+    f = e
+    var ne = d + temp1
+    if ne >= 4294967296 { ne -= 4294967296 }
+    e = ne
+    d = c
+    c = b
+    b = a
+    var na = temp1 + temp2
+    if na >= 4294967296 { na -= 4294967296 }
+    a = na
+  }
+
+  var nh0 = state.h0 + a
+  if nh0 >= 4294967296 { nh0 -= 4294967296 }
+  var nh1 = state.h1 + b
+  if nh1 >= 4294967296 { nh1 -= 4294967296 }
+  var nh2 = state.h2 + c
+  if nh2 >= 4294967296 { nh2 -= 4294967296 }
+  var nh3 = state.h3 + d
+  if nh3 >= 4294967296 { nh3 -= 4294967296 }
+  var nh4 = state.h4 + e
+  if nh4 >= 4294967296 { nh4 -= 4294967296 }
+  var nh5 = state.h5 + f
+  if nh5 >= 4294967296 { nh5 -= 4294967296 }
+  var nh6 = state.h6 + g
+  if nh6 >= 4294967296 { nh6 -= 4294967296 }
+  var nh7 = state.h7 + h
+  if nh7 >= 4294967296 { nh7 -= 4294967296 }
+  ret HashState { h0: nh0, h1: nh1, h2: nh2, h3: nh3, h4: nh4, h5: nh5, h6: nh6, h7: nh7 }
+}
+
+fn stateToBytes(state: HashState) -> [long] {
+  val words: [long] = [state.h0, state.h1, state.h2, state.h3, state.h4, state.h5, state.h6, state.h7]
+  var out: [long] = []
+  lp i = 0; i < 8; i += 1 {
+    var w = words[i]
+    val q0 = w / 256
+    val b0 = w - q0 * 256
+    w = q0
+    val q1 = w / 256
+    val b1 = w - q1 * 256
+    w = q1
+    val q2 = w / 256
+    val b2 = w - q2 * 256
+    val b3 = q2
+    out = out + [b3, b2, b1, b0]
+  }
+  ret out
+}
+
+// Hash `data` starting from `state`, where `totalLen` is the byte length of
+// the whole message (including any already-compressed prefix blocks).
+fn sha256FromState(state: HashState, totalLen: long, data: [long], kList: [long]) -> [long] {
+  val padded = padBytes(data, totalLen)
+  var st = state
+  val nbytes = len(padded)
+  lp base = 0; base < nbytes; base += 64 {
+    st = compressState(st, padded, base, kList)
+  }
+  ret stateToBytes(st)
+}
+
+fn sha256Bytes(data: [long], kList: [long]) -> [long] {
+  ret sha256FromState(initHashState(), len(data), data, kList)
+}
+
+// HMAC key block -> compressed initial state after the 64-byte pad block.
+fn hmacPadState(key: [long], padByte: long, kList: [long]) -> HashState {
+  var keyBytes = key
+  if len(keyBytes) > 64 {
+    keyBytes = sha256Bytes(keyBytes, kList)
+  }
+  val keyLen = len(keyBytes)
+  var block: [long] = []
+  lp i = 0; i < 64; i += 1 {
+    var kb = 0
+    if i < keyLen { kb = keyBytes[i] }
+    block = block + xorByte(kb, padByte)
+  }
+  ret compressState(initHashState(), block, 0, kList)
+}
+
+fn hmacWithStates(innerState: HashState, outerState: HashState, data: [long], kList: [long]) -> [long] {
+  val inner = sha256FromState(innerState, 64 + len(data), data, kList)
+  ret sha256FromState(outerState, 64 + len(inner), inner, kList)
+}
+
+fn xorByteLists(a: [long], b: [long]) -> [long] {
+  var out: [long] = []
+  val n = len(a)
+  lp i = 0; i < n; i += 1 {
+    out = out + xorByte(a[i], b[i])
+  }
+  ret out
+}
+
+pub fn sha256(message: str) -> str {
+  val constants = roundConstants()
+  ret bytesToHex(sha256Bytes(stringBytes(message), constants))
+}
+
+pub fn hmacSha256(key: str, message: str) -> str {
+  val constants = roundConstants()
+  val keyBytes = stringBytes(key)
+  val innerState = hmacPadState(keyBytes, 54, constants)
+  val outerState = hmacPadState(keyBytes, 92, constants)
+  ret bytesToHex(hmacWithStates(innerState, outerState, stringBytes(message), constants))
+}
+
+pub fn pbkdf2Sha256(password: str, salt: str, iterations: long, keyLen: long) -> str {
+  if iterations < 1 || keyLen < 1 { ret "" }
+  val constants = roundConstants()
+  val passwordBytes = stringBytes(password)
+  val innerState = hmacPadState(passwordBytes, 54, constants)
+  val outerState = hmacPadState(passwordBytes, 92, constants)
+  val saltBytes = stringBytes(salt)
+  val saltLen = len(saltBytes)
+  val blocks = (keyLen + 31) / 32
+  var derived: [long] = []
+  lp blockIndex = 1; blockIndex <= blocks; blockIndex += 1 {
+    var msg: [long] = []
+    lp si = 0; si < saltLen; si += 1 {
+      msg = msg + saltBytes[si]
+    }
+    var remaining = blockIndex
+    val q0 = remaining / 256
+    val c0 = remaining - q0 * 256
+    remaining = q0
+    val q1 = remaining / 256
+    val c1 = remaining - q1 * 256
+    remaining = q1
+    val q2 = remaining / 256
+    val c2 = remaining - q2 * 256
+    remaining = q2
+    val c3 = remaining % 256
+    msg = msg + [c3, c2, c1, c0]
+    var u = hmacWithStates(innerState, outerState, msg, constants)
+    var t = u
+    lp iter = 1; iter < iterations; iter += 1 {
+      u = hmacWithStates(innerState, outerState, u, constants)
+      t = xorByteLists(t, u)
+    }
+    val offset = (blockIndex - 1) * 32
+    lp bi = 0; bi < 32; bi += 1 {
+      if offset + bi < keyLen {
+        derived = derived + t[bi]
+      }
+    }
+  }
+  ret bytesToHex(derived)
+}
+
+// Generate a 32-hex-character (16-byte) salt from the seed and clock state.
+// The short wait keeps back-to-back calls distinct even on coarse clocks.
+pub fn makeSalt(seed: str = "") -> str {
+  val beforeNow = tim.now()
+  val beforeMono = tim.mono()
+  tim.wait(1)
+  val afterNow = tim.now()
+  val afterMono = tim.mono()
+  val material = seed + ":" + beforeNow + ":" + beforeMono + ":" + afterNow + ":" + afterMono + ":" + len(seed)
+  val constants = roundConstants()
+  val digest = bytesToHex(sha256Bytes(stringBytes(material), constants))
+  ret str.sub(digest, 0, 32)
+}
+
+// Encode a password hash as "pbkdf2-sha256$<iterations>$<hex>".
+pub fn hashPassword(password: str, salt: str) -> str {
+  val derived = pbkdf2Sha256(password, salt, HASH_ITERATIONS, 32)
+  ret HASH_PREFIX + "$" + HASH_ITERATIONS + "$" + derived
+}
+
+pub fn verifyPassword(password: str, salt: str, expected: str) -> bool {
+  val parts = str.split(expected, "$")
+  if len(parts) != 3 { ret false }
+  if parts[0] != HASH_PREFIX { ret false }
+  val iterations = parseDecimal(parts[1])
+  if iterations < 1 || iterations > MAX_ITERATIONS { ret false }
+  val derived = pbkdf2Sha256(password, salt, iterations, 32)
+  val candidate = HASH_PREFIX + "$" + iterations + "$" + derived
+  ret secureEquals(candidate, expected)
+}

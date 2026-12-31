@@ -249,6 +249,7 @@ Optional libraries that ship with the Terse tree but are **not** part of the fro
 |------|--------|------------|
 | `lib/calc/math.te` | `use calc.math` | `math.abs(x)`, `math.fact(5)` (alias = last segment) |
 | `lib/cnx/http.te` | `use cnx.http` | `http.srv(...)`, `http.success(...)`, `http.get(...)`, `http.post(...)` |
+| `lib/crypto/crypto.te` | `use crypto.crypto` | `crypto.sha256(...)`, `crypto.pbkdf2Sha256(...)`, `crypto.hashPassword(...)` |
 | `lib/std/tst.te` | `use std.tst` | `tst.eq(...)` |
 
 **Path rule:** `use a.b.c` maps to path segments under `lib/` or `src/` (first hit wins):
@@ -567,6 +568,37 @@ result.unwrap_or(value, fallback) -> long
 
 The module exports `Result { Ok(long), Err(str) }`. `err` and `trap` are separate:
 `err(message)` raises exceptional control flow; `Result` carries recoverable data.
+
+### `crypto.crypto` (optional package)
+
+`use crypto.crypto` imports the pure-Terse crypto package from
+`lib/crypto/crypto.te`. It has no native dependencies and returns lowercase hex
+strings:
+
+```
+crypto.sha256(message) -> str
+crypto.hmacSha256(key, message) -> str
+crypto.pbkdf2Sha256(password, salt, iterations, keyLen) -> str
+crypto.hashPassword(password, salt) -> str
+crypto.verifyPassword(password, salt, expected) -> bool
+crypto.makeSalt(seed = "") -> str
+```
+
+`sha256` and `hmacSha256` return standard SHA-256 / HMAC-SHA256 digests in
+lowercase hex. `pbkdf2Sha256` implements PBKDF2-HMAC-SHA256 for `keyLen` bytes
+and returns `""` when `iterations` or `keyLen` is less than 1.
+`hashPassword` derives a 32-byte key with `HASH_ITERATIONS` (default `1000`) and
+encodes it as `pbkdf2-sha256$<iterations>$<hex>`. `verifyPassword` parses the
+stored iteration count (bounded by `MAX_ITERATIONS`, default `1000000`),
+recomputes the hash, and compares without an early exit. These functions are
+intended for username/password storage; they do not encrypt data or replace a
+general-purpose TLS/randomness library.
+
+`makeSalt` returns 32 lowercase hex characters (16 bytes) derived from the seed,
+wall clock, and monotonic clock, with a short wait to keep back-to-back calls
+distinct. Callers that need unpredictable random material should mix OS
+entropy into `seed`; `makeSalt` is a fallback for environments without a CSPRNG
+binding.
 
 ### `std.tst`
 ```

@@ -252,7 +252,6 @@ No silent expansion of std without a SPEC/BNF note.
 ### Unprioritized ideas
 - `mock`
 - `uuid`
-- `crypto`
 - `ai`
 - `te -p` package management
 ---
