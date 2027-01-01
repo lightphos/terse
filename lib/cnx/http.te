@@ -198,7 +198,7 @@ fn parseClientRsp(raw: str) -> Rsp {
     if len(lines) > 0 {
       val bits = str.split(lines[0], " ")
       if len(bits) > 1 {
-        status = statusFromCode(parse(bits[1]))
+        status = statusOf(parse(bits[1]))
       }
     }
     var i = 1
@@ -219,7 +219,7 @@ fn parseClientRsp(raw: str) -> Rsp {
   ret Rsp { status: status, body: body, ctype: ctype }
 }
 
-fn statusFromCode(code: long) -> Status {
+pub fn statusOf(code: long) -> Status {
   if code == 200 { ret Status.ok }
   if code == 201 { ret Status.created }
   if code == 204 { ret Status.no_content }
@@ -230,7 +230,7 @@ fn statusFromCode(code: long) -> Status {
   if code == 405 { ret Status.method_not_allowed }
   if code == 409 { ret Status.conflict }
   if code == 500 { ret Status.server_error }
-  ret Status.ok
+  ret Status.server_error
 }
 
 fn formatRequest(method: str, path: str, host: str, body: str, ctype: str, headers: str) -> str {
