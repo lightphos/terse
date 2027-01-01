@@ -50,7 +50,17 @@ pub fn fail(status: Status, body: str, ctype: str) -> Rsp {
   ret Rsp { status: status, body: body, ctype: ctype }
 }
 
-pub fn formatRsp(r: Res) -> str {
+// Extra header lines must each be CRLF-terminated (e.g. corsHeaders()).
+pub fn corsHeaders(origin: str = "*", methods: str = "GET, POST, OPTIONS", allow_headers: str = "Content-Type, Authorization") -> str {
+  ret fmt(
+    "Access-Control-Allow-Origin: ", origin, "\r\n",
+    "Access-Control-Allow-Methods: ", methods, "\r\n",
+    "Access-Control-Allow-Headers: ", allow_headers, "\r\n",
+    "Access-Control-Max-Age: 86400\r\n"
+  )
+}
+
+pub fn formatRsp(r: Res, headers: str = "") -> str {
   val code = 500
   val reason = "Error"
   if r.status == Status.ok { code = 200; reason = "OK" }
@@ -68,14 +78,15 @@ pub fn formatRsp(r: Res) -> str {
     "HTTP/1.1 ", code, " ", reason, "\r\n",
     "Content-Type: ", r.ctype, "\r\n",
     "Content-Length: ", n, "\r\n",
+    headers,
     "Connection: close\r\n\r\n",
     r.body
   )
 }
 
-pub fn formatResponse(r: Rsp) -> str {
+pub fn formatResponse(r: Rsp, headers: str = "") -> str {
   val rr = Res { status: r.status, body: r.body, ctype: r.ctype }
-  ret formatRsp(rr)
+  ret formatRsp(rr, headers)
 }
 
 pub fn parseReq(raw: str) -> Req {
@@ -115,8 +126,9 @@ pub fn parseReq(raw: str) -> Req {
   ret Req { method: method, path: path, query: query, body: body }
 }
 
-// Blocks forever. handler: fn(Req) -> Rsp
-pub fn srv(port: long, handler: fn(Req) -> Rsp) {
+// Blocks forever. handler: fn(Req) -> Rsp.
+// headers: optional extra CRLF-terminated response header lines (e.g. corsHeaders()).
+pub fn srv(port: long, handler: fn(Req) -> Rsp, headers: str = "") {
   val ls = sock.listen(port)
   lp true {
     val c = sock.accept(ls)
@@ -128,7 +140,7 @@ pub fn srv(port: long, handler: fn(Req) -> Rsp) {
     }
     val rq = parseReq(raw)
     val rs = handler(rq)
-    sock.send(c, formatResponse(rs))
+    sock.send(c, formatResponse(rs, headers))
     sock.close(c)
   }
 }

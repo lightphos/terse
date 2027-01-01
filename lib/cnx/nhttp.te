@@ -5,6 +5,7 @@ use cnx.http
 
 // Async-style API: ~~ = async fn, ~ = await (suspend points for I/O).
 // Lowered to the same non-blocking srv today; await marks I/O boundaries.
-pub ~~ fn asrv(port: long, handler: fn(Req) -> Rsp) {
-  sock.nb_srv(port, handler)
+// headers: optional extra CRLF-terminated response header lines (e.g. corsHeaders()).
+pub ~~ fn asrv(port: long, handler: fn(Req) -> Rsp, headers: str = "") {
+  sock.nb_srv(port, handler, headers)
 }

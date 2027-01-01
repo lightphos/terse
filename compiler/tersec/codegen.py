@@ -2062,15 +2062,25 @@ class CodeGen:
 
 
     def gen_sock_nb_srv(self, e: Call):
-        """sock.nb_srv(port, handler) — non-blocking HTTP.
+        """sock.nb_srv(port, handler[, headers]) — non-blocking HTTP.
         handler may be a local fn-param (fn(Req)->Res) or a known global.
+        headers: CRLF-terminated extra response header lines.
         """
         port_c, _ = self.gen_expr(e.args[0])
+        headers_c = '""'
+        if len(e.args) >= 3:
+            headers_c, _ = self.gen_expr(e.args[2])
         h = e.args[1]
         self.lam_n += 1
         n = self.lam_n
         wrap = f"__nb_http_wrap_{n}"
         slot = f"__nb_http_handler_{n}"
+        hdr_var = f"__nb_headers_{n}"
+        self.extra.append(f"static const char* {hdr_var} = \"\";\n")
+        self.nb_srv_headers_c = hdr_var
+        req_ct = self.c_record_name('Req')
+        rsp_ct = self.c_record_name('Rsp')
+        res_ct = self.c_record_name('Res')
         parse_n = fmt_n = None
         parse_req_n = format_rsp_n = None
         for name, cname in self.known.items():
@@ -2083,10 +2093,7 @@ class CodeGen:
                 parse_req_n = cname
             if base == 'formatResponse' or name.endswith('formatResponse'):
                 format_rsp_n = cname
-        if isinstance(h, Var):
-            hc, ht = self.gen_expr(h)
-        else:
-            hc, ht = self.gen_expr(h)
+        hc, ht = self.gen_expr(h)
         if parse_req_n and format_rsp_n:
             # Always use step server so ~> wait works when handler is ~~>
             hname = h.name if isinstance(h, Var) else None
@@ -2097,34 +2104,27 @@ class CodeGen:
                 hc_name = self.known.get(h.name)
             # Function pointer arg: still wrap via slot; prefer step with dynamic slot
             if hc_name:
-                return self.gen_sock_nb_srv_loop(port_c, hc_name, parse_req_n, format_rsp_n, True)
+                sm = getattr(self, 'loop_sm', {}).get(hc_name)
+                if sm and sm[2]:
+                    make, step, _ = sm
+                    return f"({{ {hdr_var} = {headers_c}; sock_nb_srv_step({port_c}, {make}, {step}); INT64_C(0); }})", "long"
+                res = self.gen_sock_nb_srv_loop(port_c, hc_name, parse_req_n, format_rsp_n, True, hdr_var)
+                return f"({{ {hdr_var} = {headers_c}; {res[0]}; }})", "long"
             # Dynamic handler pointer (e.g. nhttp.asrv(port, handler))
-            return self.gen_sock_nb_srv_loop(port_c, hc, parse_req_n, format_rsp_n, False)
-            self.extra.append(
-                f"static Rsp (*{slot})(Req) = NULL;\n"
-                f"static char* {wrap}(const char* raw) {{\n"
-                f"  Req rq = {parse_req_n}((char*)raw);\n"
-                f"  Rsp rs = {slot}(rq);\n"
-                f"  return strdup((char*){format_rsp_n}(rs));\n"
-                f"}}\n"
-            )
-            return (
-                f"({{ TerseClos *_h = (TerseClos*)({hc}); {slot} = (Rsp(*)(Req))(_h ? _h->fn : NULL); "
-                f"sock_nb_srv({port_c}, {wrap}); INT64_C(0); }})",
-                "long",
-            )
+            res = self.gen_sock_nb_srv_loop(port_c, hc, parse_req_n, format_rsp_n, False, hdr_var)
+            return f"({{ {hdr_var} = {headers_c}; {res[0]}; }})", "long"
         # Prefer typed Req/Res wrap when helpers are available
         if parse_n and fmt_n:
             self.extra.append(
-                f"static Res (*{slot})(Req) = NULL;\n"
+                f"static {res_ct} (*{slot})({req_ct}) = NULL;\n"
                 f"static char* {wrap}(const char* raw) {{\n"
-                f"  Req rq = {parse_n}((char*)raw);\n"
-                f"  Res rs = {slot}(rq);\n"
+                f"  {req_ct} rq = {parse_n}((char*)raw);\n"
+                f"  {res_ct} rs = {slot}(rq);\n"
                 f"  return (char*){fmt_n}(rs);\n"
                 f"}}\n"
             )
             return (
-                f"({{ {slot} = (Res(*)(Req))({hc}); "
+                f"({{ {hdr_var} = {headers_c}; {slot} = ({res_ct}(*)({req_ct}))({hc}); "
                 f"sock_nb_srv({port_c}, {wrap}); INT64_C(0); }})",
                 "long",
             )
@@ -2133,7 +2133,7 @@ class CodeGen:
             f"  return ((char*(*)(const char*))({hc}))(raw);\n"
             f"}}\n"
         )
-        return f"(sock_nb_srv({port_c}, {wrap}), INT64_C(0))", "long"
+        return f"({{ {hdr_var} = {headers_c}; sock_nb_srv({port_c}, {wrap}); INT64_C(0); }})", "long"
 
 
 
@@ -2411,6 +2411,8 @@ class CodeGen:
             else:
                 # done
                 if is_http:
+                    fmt_extra = getattr(self, 'nb_srv_headers_c', '""')
+                    rsp_ct = self.c_record_name('Rsp')
                     if ret_expr is not None:
                         old_env = self.env.copy()
                         old_aliases = self.var_aliases.copy()
@@ -2420,10 +2422,10 @@ class CodeGen:
                         rc, _ = self.gen_expr(ret_expr)
                         self.env = old_env
                         self.var_aliases = old_aliases
-                        lines.append(f"    return strdup((char*){format_rsp_n}({rc}));")
+                        lines.append(f"    return strdup((char*){format_rsp_n}({rc}, {fmt_extra}));")
                     else:
                         # last run may have returned via ret in expression - use normal handler
-                        lines.append(f"    {{ Rsp _rs = {cname}(" + ", ".join(f"f->{p.name}" for p in f.params) + f"); return strdup((char*){format_rsp_n}(_rs)); }}")
+                        lines.append(f"    {{ {rsp_ct} _rs = {cname}(" + ", ".join(f"f->{p.name}" for p in f.params) + f"); return strdup((char*){format_rsp_n}(_rs, {fmt_extra})); }}")
                 else:
                     lines.append('    return (char*)"";')
             lines.append(f"  }}")
@@ -2462,7 +2464,7 @@ class CodeGen:
         return make, step, is_http
 
 
-    def gen_sock_nb_srv_loop(self, port_c, handler_expr, parse_req_n, format_rsp_n, handler_is_cname=True):
+    def gen_sock_nb_srv_loop(self, port_c, handler_expr, parse_req_n, format_rsp_n, handler_is_cname=True, headers_c='""'):
         """Wire handler to sock_nb_srv_step. Prefer multi-state SM when registered."""
         sm = getattr(self, 'loop_sm', {}).get(handler_expr) if handler_is_cname else None
         if sm and sm[2]:
@@ -2473,11 +2475,14 @@ class CodeGen:
         step = "loop_step_" + self.fresh()
         make = "loop_make_" + self.fresh()
         slot = "loop_slot_" + self.fresh()
+        req_ct = self.c_record_name('Req')
+        rsp_ct = self.c_record_name('Rsp')
         call = f"{handler_expr}(f->rq)" if handler_is_cname else f"{slot}(f->rq)"
+        fmt_call = f"{format_rsp_n}(rs, {headers_c})"
         lines = []
         if not handler_is_cname:
-            lines.append(f"static Rsp (*{slot})(Req) = NULL;")
-        lines.append(f"typedef struct {{ int state; Req rq; char* held_resp; }} {frame};")
+            lines.append(f"static {rsp_ct} (*{slot})({req_ct}) = NULL;")
+        lines.append(f"typedef struct {{ int state; {req_ct} rq; char* held_resp; }} {frame};")
         lines.append(f"static void* {make}(const char* raw) {{")
         lines.append(f"  {frame}* f = ({frame}*)malloc(sizeof({frame}));")
         lines.append(f"  if (!f) return NULL;")
@@ -2493,22 +2498,22 @@ class CodeGen:
         lines.append(f"    return strdup(\"HTTP/1.1 500 Error\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n\");")
         lines.append(f"  }}")
         lines.append(f"  _terse_loop_wait_ms = -1;")
-        lines.append(f"  Rsp rs = {call};")
+        lines.append(f"  {rsp_ct} rs = {call};")
         lines.append(f"  if (_terse_loop_wait_ms >= 0) {{")
         lines.append(f"    int64_t w = _terse_loop_wait_ms; _terse_loop_wait_ms = -1;")
         lines.append(f"    f->state = 1;")
-        lines.append(f"    f->held_resp = strdup((char*){format_rsp_n}(rs));")
+        lines.append(f"    f->held_resp = strdup((char*){fmt_call});")
         lines.append(f"    *out_wait_ms = w;")
         lines.append(f"    return NULL;")
         lines.append(f"  }}")
-        lines.append(f"  return strdup((char*){format_rsp_n}(rs));")
+        lines.append(f"  return strdup((char*){fmt_call});")
         lines.append(f"}}")
         self.extra.append("\n".join(lines) + "\n")
         if handler_is_cname:
             return f"(sock_nb_srv_step({port_c}, {make}, {step}), INT64_C(0))", "long"
         return (
             f"({{ TerseClos *_h = (TerseClos*)({handler_expr}); "
-            f"{slot} = (Rsp(*)(Req))(_h ? _h->fn : NULL); "
+            f"{slot} = ({rsp_ct}(*)({req_ct}))(_h ? _h->fn : NULL); "
             f"sock_nb_srv_step({port_c}, {make}, {step}); INT64_C(0); }})",
             "long",
         )
