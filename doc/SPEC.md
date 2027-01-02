@@ -158,7 +158,8 @@ first(xs)        // infer T from list element
 | Construct | Default | Export with |
 |-----------|---------|-------------|
 | `en` | **public** | (always available via `use`) |
-| `fn` / record / `tr` | **private** | `pub` |
+| `fn` / record | **private** | `pub` |
+| `tr` | **private** | `pub tr` |
 | `fix` | **file-local** | `pub fix` |
 
 Tests under `tst/**/t_*.te` may call non-`pub` fns from a parallel `src/` module.
@@ -168,7 +169,7 @@ Tests under `tst/**/t_*.te` may call non-`pub` fns from a parallel `src/` module
 |-------------|-------------------|-------------|
 | `fn` / methods | **private** | `pub fn` |
 | Record | **private** | `pub` |
-| `tr` | **private** | `pub tr` (when used) |
+| `tr` | **private** | `pub tr` |
 | `en` | **public** | (always exportable via `use`) |
 | `fix` | **private (file-local)** | `pub fix` |
 
@@ -176,6 +177,8 @@ Tests under `tst/**/t_*.te` may call non-`pub` fns from a parallel `src/` module
 pub fn add(a: long, b: long) -> long = a + b
 
 pub Point { x: long, y: long }
+
+pub tr Printable { fn str() -> str }  // exported trait
 
 en Option { Some(long), None }     // public by default
 
@@ -377,10 +380,16 @@ lp k: m { ... }          // iterate keys
 **Today (structural, non-generic):**
 
 ```terse
-tr Printable { fn str() -> str }
+tr Printable { fn str() -> str }       // module-local
+pub tr Show { fn show() -> str }       // exported to importers
 fn Point.str() -> str { ... }
 fn print(p: Printable) { pr(p.str()) }
 ```
+
+Traits are private to their declaring module by default. `pub tr` exports the
+trait so other modules can reference it in annotations, parameter types, trait
+bounds, and trait values. Tests under `tst/**/t_*.te` may also use non-public
+traits of the modules they test.
 
 A record **satisfies** a trait when it has methods with matching names and signatures (implicit; no `impl` keyword).
 Trait-typed parameters and local bindings accept structurally satisfying records:
@@ -770,7 +779,7 @@ python3 tersec.py run main.te
 - `fix` / `pub fix` (private by default)  
 - Functions, methods, recursion, lambdas with **local capture** (by value into a closure env)  
 - Parameter overloading (distinct param type lists)  
-- Records, enums (+ payloads), non-generic traits (implicit satisfaction)  
+- Records, enums (+ payloads), non-generic traits (implicit satisfaction), `pub tr` trait exports  
 - Pattern `if` arms
 - Loops: for-in, C-style, condition; `brk` / `skip`  
 - Lists width types `[int]`/`[long]`/`[dbl]`/`[str]`/… (+, len, index, `map`)  

@@ -313,7 +313,8 @@ def _load_source_modules(program, source_path, features=None):
                         'fixes': list(getattr(child, 'fixes', []) or []),
                         'recs': export_recs,
                         'methods': export_methods,
-                        'sigs': list(child.sigs),
+                        'sigs': (list(child.sigs) if _is_test_source(source_path)
+                                 else [sg for sg in child.sigs if getattr(sg, 'public', False)]),
                         'enums': export_enums,
                         'aliases': export_aliases,
                         'builtin': False,
@@ -568,7 +569,7 @@ def _load_source_modules(program, source_path, features=None):
                 m for m in child.methods
                 if m.public or m.receiver in rec_names
             ]
-            export_sigs = list(child.sigs)  # traits are type-level; export all for now
+            export_sigs = [sg for sg in child.sigs if getattr(sg, 'public', False)]
         # Rewrite method bodies with local module function map
         for m in export_methods:
             m.body = _rewrite_module_expr(m.body, local_functions, child_namespaces)

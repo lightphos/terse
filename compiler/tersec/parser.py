@@ -190,8 +190,10 @@ class Parser:
                     if self.match(TT.SEMI): self.adv()
                 elif self.match(TT.TYPE):
                     aliases.append(self.parse_type_alias(public=True))
+                elif self.match(TT.TR):
+                    sigs.append(self.parse_trait(public=True))
                 else:
-                    raise SyntaxError("expected fn, record declaration, fix, or type after pub")
+                    raise SyntaxError("expected fn, record declaration, fix, type, or trait after pub")
             elif self.match(TT.ASYNC_LOOP):
                 self.adv()
                 if not self.match(TT.FN):
@@ -938,7 +940,7 @@ class Parser:
             self.expect(TT.RBRACK)
         return type_params, bounds
 
-    def parse_trait(self):
+    def parse_trait(self, public=False):
         self.expect(TT.TR)
         name = self.expect(TT.IDENT).v
         type_params, type_param_bounds = self.parse_type_params()
@@ -954,7 +956,12 @@ class Parser:
             methods.append((method_name, params, ret))
             if self.match(TT.SEMI): self.adv()
         self.expect(TT.RBRACE)
-        return TraitDecl(name, methods, type_params=type_params, type_param_bounds=type_param_bounds)
+        return TraitDecl(
+            name, methods,
+            type_params=type_params,
+            type_param_bounds=type_param_bounds,
+            public=public,
+        )
 
     def parse_method(self, receiver: str, name: str):
         params = self.parse_params()

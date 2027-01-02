@@ -279,6 +279,7 @@ class TraitDecl:
     methods: List[Tuple[str, List[Param], Optional[TypeNode]]]
     type_params: List[str] = field(default_factory=list)
     type_param_bounds: dict = field(default_factory=dict)
+    public: bool = False
 
 @dataclass
 class MethodDecl:

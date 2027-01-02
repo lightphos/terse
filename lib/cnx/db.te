@@ -16,7 +16,7 @@ pub DbConfig {
   dsn: str
 }
 
-tr DbConnection {
+pub tr DbConnection {
   fn isOpen() -> bool
   fn driver() -> str
   fn error() -> str
@@ -25,7 +25,7 @@ tr DbConnection {
   fn lastInsertRowid() -> long
 }
 
-tr DbStatement {
+pub tr DbStatement {
   fn isOpen() -> bool
   fn error() -> str
   fn step() -> long
@@ -35,6 +35,6 @@ tr DbStatement {
   fn columnCount() -> long
 }
 
-tr DbRow {
+pub tr DbRow {
   fn columnCount() -> long
 }

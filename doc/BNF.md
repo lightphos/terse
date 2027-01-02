@@ -37,6 +37,7 @@
    Search: beside importer, then lib/, src/, project root. *)
 
 (* Visibility: optional "pub" before fn / record / tr / fix.
+   Traits are module-local by default; pub tr exports the trait.
    Enums (en) are public by default — no pub required to export.
    fix without pub is file-local (not imported by use). *)
 
@@ -59,6 +60,7 @@
 
 <trait-decl>    ::= [<vis>] "tr" IDENT [ <type-params> ]
                     "{" { <trait-method> } "}"
+                    (* private/module-local by default; pub tr exports to importers *)
 
 <trait-method>  ::= "fn" IDENT <params> [ "->" <type> ]
 
@@ -237,6 +239,7 @@
 
    Visibility
    - pub fn / pub record / pub tr / pub fix — exported via use
+   - plain fn / record / tr are private to their declaring module
    - en is public by default (optional pub still accepted)
    - plain fix is file-local (renamed when imported as a module)
 

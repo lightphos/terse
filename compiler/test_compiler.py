@@ -1397,6 +1397,66 @@ class TestModules(unittest.TestCase):
         finally:
             os.unlink(tpath)
 
+    def test_pub_trait_import(self):
+        with tempfile.TemporaryDirectory(prefix="terse_pub_trait_") as tmp:
+            with open(os.path.join(tmp, "shapes.te"), "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent("""\
+                    pub tr Show {
+                      fn show() -> str
+                    }
+                    pub Rec { x: long }
+                    pub fn Rec.show() -> str = fmt("rec:", self.x)
+                    pub fn invoke(v: Show) -> str = v.show()
+                """))
+            app_path = os.path.join(tmp, "app.te")
+            with open(app_path, "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent("""\
+                    use shapes.*
+                    go {
+                      val r = Rec { x: 7 }
+                      val t: Show = r
+                      pr(invoke(t))
+                    }
+                """))
+            out = os.path.join(tmp, "app")
+            build = subprocess.run(
+                [sys.executable, TERSEC, "build", app_path, "-o", out],
+                capture_output=True,
+                text=True,
+                cwd=tmp,
+            )
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            rc, output, err = run_bin(out)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(output.strip(), "rec:7")
+
+    def test_private_trait_not_exported(self):
+        with tempfile.TemporaryDirectory(prefix="terse_private_trait_") as tmp:
+            with open(os.path.join(tmp, "hidden.te"), "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent("""\
+                    tr Hidden {
+                      fn secret() -> long
+                    }
+                    pub Rec { x: long }
+                    pub fn Rec.secret() -> long = self.x
+                """))
+            app_path = os.path.join(tmp, "app.te")
+            with open(app_path, "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent("""\
+                    use hidden.*
+                    fn wants(v: Hidden) -> long = v.secret()
+                    go pr(wants(Rec { x: 1 }))
+                """))
+            out = os.path.join(tmp, "app")
+            build = subprocess.run(
+                [sys.executable, TERSEC, "build", app_path, "-o", out],
+                capture_output=True,
+                text=True,
+                cwd=tmp,
+            )
+            self.assertNotEqual(build.returncode, 0)
+            self.assertIn("unknown type 'Hidden'", build.stdout + build.stderr)
+
     def test_unknown_import(self):
         _, code, log = compile_src("use no_such_module_xyz\ngo 0")
         self.assertNotEqual(code, 0)
